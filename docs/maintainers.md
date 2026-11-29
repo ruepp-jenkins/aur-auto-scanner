@@ -15,8 +15,12 @@
    separate job and attaches `cachy-security-scanner.pkg.tar.zst`, `….pkg.tar.zst.sshsig` and the `PKGBUILD`. For 0.2.x
    it also attaches the archive for installations older than 0.2.0 (`cachy-security-scanner-X.Y.Z.tar.gz`,
    `SHA256SUMS`, `SHA256SUMS.sig`).
-4. **Do not use pre-releases of this repository for testing:** versions before 0.2.0 install them like normal releases.
-   [Rehearse in a fork](rehearsal.md).
+4. **Pre-releases** (tick *Set as a pre-release*) reach only users who switched on *Also offer pre-releases*: the
+   workflow attaches the package, but never the archive that old installations would install without asking.
+   - Do **not** turn a pre-release into a normal release later; the workflow does not run again. Publish a new version.
+   - Tags stay plain numbers (`v0.2.1`, not `v0.2.1-rc1`): the workflow and the app refuse anything else.
+   - The [transition from versions before 0.2.0](updates.md#-coming-from-a-version-before-020) cannot be tested with a
+     pre-release, because old installations do not see it: [rehearse that in a fork](rehearsal.md).
 
 ## Community lists
 
@@ -27,8 +31,8 @@ the entry format and review rules.
 
 ## How updates reach users
 
-- The app looks for the newest release that has the package **and** its `.sshsig` (drafts and pre-releases are
-  skipped), and installs nothing itself: see [Updates](updates.md).
+- The app looks for the newest release that has the package **and** its `.sshsig` (drafts are always skipped,
+  pre-releases unless the user opted in), and installs nothing itself: see [Updates](updates.md).
 - Two signature namespaces, one key: `cachy-security-scanner-package` for the package, `cachy-security-scanner` for the
   checksum file of the archive. The public key is in `updater.py` and in `install_update.py` (a test compares them).
 - `install_update.py` is installed as `/usr/lib/cachy-security-scanner/install-update` and runs as root. It must stay

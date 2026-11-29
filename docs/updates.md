@@ -14,6 +14,7 @@ This page explains how the app learns about new versions, how you install them a
 | Are packages checked? | ✅ Every package is **signed**; it is checked after the download and again by root right before installing |
 | When does it look? | 30 seconds after start, then daily (if automatic checks are on), or *Check for app updates* |
 | Can I turn it off? | ✅ *Settings → Check for app updates automatically* |
+| Test versions? | Releases marked *pre-release* are offered **only** with *Settings → Also offer pre-releases* (off by default) |
 
 ## Installing an update
 
@@ -41,6 +42,12 @@ cd /tmp && curl -LO https://github.com/ruepp-jenkins/cachyos-security-scanner/re
 ```
 
 This way skips the signature check of the app.
+
+## 🧪 Pre-releases
+
+Pre-releases are test versions. Without the opt-in the app never offers them, and installations older than 0.2.0 cannot
+see them at all. With the opt-in, installing one works like any other update. To go back to the last normal version
+before a newer one appears, use `sudo pacman -U` with its package.
 
 ## 🔐 How it is kept safe
 

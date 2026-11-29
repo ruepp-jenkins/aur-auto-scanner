@@ -149,7 +149,7 @@ The app's own downloads (updates and lists) go **only to GitHub**; it refuses an
 
 | Destination | Purpose | Frequency |
 |---|---|---|
-| `api.github.com/repos/ruepp-jenkins/cachyos-security-scanner/releases` | find the newest release | 30 s after start, then daily (if automatic updates are on), or manual check |
+| `api.github.com/repos/ruepp-jenkins/cachyos-security-scanner/releases` | find the newest release (pre-releases only with `update_prereleases`) | 30 s after start, then daily (if automatic updates are on), or manual check |
 | `github.com/…/releases/download/vX.Y.Z/…` | the package and its signature | only after your *Yes* to an update |
 | `github.com/…/releases/download/lists/…` | the two community lists and their signatures | checked at start, before every scan, hourly and when you press *Refresh lists*; transferred only if changed (ETag) |
 | `github.com/…/issues/new?template=…` | opened **in your browser** by the report buttons, with package, version, rule and a *Versions* block in the link; the app itself sends nothing | only when you click a report button |

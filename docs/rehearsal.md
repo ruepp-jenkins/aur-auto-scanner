@@ -3,8 +3,9 @@
 ← [Help overview](README.md) · [Maintainer notes](maintainers.md)
 
 For maintainers: try the update and the [transition from versions before 0.2.0](updates.md#-coming-from-a-version-before-020)
-on a real desktop **before** publishing a release. It has to happen in a **fork**: an old installation takes over every
-release of the main repository, pre-releases included. Remove this page and `scripts/rehearsal.sh` with 0.3.0.
+on a real desktop **before** publishing a release. The transition has to be rehearsed in a **fork**: old installations
+only take releases with the old archive, which pre-releases do not get, and a normal release reaches every user.
+Normal updates from 0.2.0 on can also be tried with a [pre-release](maintainers.md#releasing) in the main repository. Remove this page and `scripts/rehearsal.sh` with 0.3.0.
 
 The rehearsal code points at your fork and trusts a throw-away key, so installed copies of the real app never see it.
 

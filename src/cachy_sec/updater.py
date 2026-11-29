@@ -118,12 +118,13 @@ def _complete(version: str, assets: dict[str, str]) -> bool:
     return all(n in assets for n in (f"cachy-security-scanner-{version}.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"))
 
 
-def latest_release() -> Release | None:
-    """Newest published release that carries the package and its signature."""
+def latest_release(prereleases: bool = False) -> Release | None:
+    """Newest published release that carries the package and its signature. Pre-releases only on request (the setting
+    `update_prereleases`); drafts never."""
     data = json.loads(_get(f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20", 2_000_000))
     best: Release | None = None
     for r in data if isinstance(data, list) else []:
-        if r.get("draft") or r.get("prerelease"):
+        if r.get("draft") or (r.get("prerelease") and not prereleases):
             continue
         v = str(r.get("tag_name", "")).lstrip("v")
         pv = parse_version(v)
@@ -191,12 +192,12 @@ def verify_signature(signed: bytes, signature: bytes, pubkey: str | None = None,
 _ERRORS = (UpdateError, ValueError, KeyError, OSError, subprocess.SubprocessError)
 
 
-def check_available() -> tuple[str, str]:
+def check_available(prereleases: bool = False) -> tuple[str, str]:
     """Look for a newer release. Returns ('available', version), ('current', msg) or ('error', msg). Never raises."""
     if mode() == "source":
         return "current", "Development build: no updates"
     try:
-        rel = latest_release()
+        rel = latest_release(prereleases)
         if rel is None or not is_newer(rel.version):
             return "current", f"Up to date ({current_version()})"
         return "available", rel.version
@@ -204,9 +205,9 @@ def check_available() -> tuple[str, str]:
         return "error", str(e)
 
 
-def download(pubkey: str | None = None) -> tuple[str, Path, Path]:
+def download(pubkey: str | None = None, prereleases: bool = False) -> tuple[str, Path, Path]:
     """(version, package, signature) of the newest release, checked already. The root helper checks them again."""
-    rel = latest_release()
+    rel = latest_release(prereleases)
     if rel is None or not is_newer(rel.version):
         raise UpdateError("no newer release found")
     signature = _get(rel.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)

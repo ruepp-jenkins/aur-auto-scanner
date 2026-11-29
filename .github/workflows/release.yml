@@ -1,5 +1,7 @@
 name: Release
 # Create a GitHub release (tag vX.Y.Z); this workflow builds, tests, signs and attaches everything.
+# A pre-release reaches only users who switched on "Also offer pre-releases". Do not turn one into a release later:
+# publish a new version instead (this workflow would not run again, and the archive would be missing).
 on:
   release:
     types: [published]
@@ -107,11 +109,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           upload() { gh release upload "$GITHUB_REF_NAME" "$@" --clobber --repo "$REPO"; }
           upload dist/cachy-security-scanner.pkg.tar.zst dist/cachy-security-scanner.pkg.tar.zst.sshsig dist/PKGBUILD
           # The archive last, so that no old installation takes over a release whose package is not there yet.
           # Only for 0.2.x: later releases have no archive, and old installations then find the last 0.2.x.
-          case "$GITHUB_REF_NAME" in
-            v0.2.*) upload dist/cachy-security-scanner-*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sig ;;
+          # Never for a pre-release: old installations know no opt-in and would install it. They only take releases that
+          # have the archive, so without it a pre-release does not exist for them.
+          case "$PRERELEASE/$GITHUB_REF_NAME" in
+            false/v0.2.*) upload dist/cachy-security-scanner-*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sig ;;
           esac

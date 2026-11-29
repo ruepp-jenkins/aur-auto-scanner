@@ -355,6 +355,19 @@ class GuiTest(unittest.TestCase):
                 pump(lambda: check.called and not tray._update_running, 5)
         check.assert_called_once()
 
+    def test_pre_releases_are_offered_only_after_opting_in(self):
+        tray = self._tray()
+        with mock.patch.object(appmod.updater, "check_available", return_value=("current", "x")) as check:
+            tray.check_update(manual=True)
+            pump(lambda: not tray._update_running, 5)
+            check.assert_called_with(False)
+            tray.open_settings()
+            tray.settings_dlg.prereleases.setChecked(True)
+            tray.settings_dlg.accept()
+            pump(lambda: check.call_count == 2 and not tray._update_running, 5)
+            check.assert_called_with(True)
+        self.assertTrue(json.loads(Path(st.config_path()).read_text())["update_prereleases"])
+
     def _open_tour(self):
         tray = self._tray(tour=True)
         pump(lambda: tray.tour_dlg is not None, 3)

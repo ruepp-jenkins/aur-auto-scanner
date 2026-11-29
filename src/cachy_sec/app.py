@@ -57,12 +57,12 @@ class _Done(QObject):
 
 
 class _UpdateJob(QRunnable):
-    def __init__(self, sig) -> None:
+    def __init__(self, sig, prereleases: bool) -> None:
         super().__init__()
-        self.sig = sig
+        self.sig, self.prereleases = sig, prereleases
 
     def run(self) -> None:
-        self.sig.emit(*updater.check_available())
+        self.sig.emit(*updater.check_available(self.prereleases))
 
 
 class _DownloadSignal(QObject):
@@ -70,13 +70,13 @@ class _DownloadSignal(QObject):
 
 
 class _DownloadJob(QRunnable):
-    def __init__(self, sig) -> None:
+    def __init__(self, sig, prereleases: bool) -> None:
         super().__init__()
-        self.sig = sig
+        self.sig, self.prereleases = sig, prereleases
 
     def run(self) -> None:
         try:
-            self.sig.done.emit(updater.download(), "")
+            self.sig.done.emit(updater.download(prereleases=self.prereleases), "")
         except Exception as e:  # noqa: BLE001 - every failure is shown to the user
             self.sig.done.emit(None, str(e))
 
@@ -403,7 +403,7 @@ class Tray(QObject):
             return
         self._update_running = True
         self.upd_manual = manual
-        self.pool.start(_UpdateJob(self.upd_sig))
+        self.pool.start(_UpdateJob(self.upd_sig, self.settings.update_prereleases))
 
     def _update_done(self, state: str, msg: str) -> None:
         self._update_running = False
@@ -485,7 +485,7 @@ class Tray(QObject):
             return
         self._installing = True
         notify.notify("Update", "Downloading and checking the package…", kind="info")
-        self.pool.start(_DownloadJob(self.download_sig))
+        self.pool.start(_DownloadJob(self.download_sig, self.settings.update_prereleases))
 
     def _downloaded(self, result, error: str) -> None:
         self._installing = False
@@ -944,7 +944,11 @@ class Tray(QObject):
                           kind="bad", urgent=True)
 
     def _settings_saved(self, dlg) -> None:
+        had_prereleases = self.settings.update_prereleases
         self.settings = dlg.result_settings()
+        if self.settings.update_prereleases != had_prereleases:  # what is offered may be wrong now: look again
+            self._withdraw_update()
+            QTimer.singleShot(0, lambda: self.check_update(manual=False))
         self._save_settings()
         self._apply_settings()
         autostart.apply(self.settings.autostart)

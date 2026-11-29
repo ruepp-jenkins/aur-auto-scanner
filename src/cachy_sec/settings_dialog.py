@@ -235,6 +235,11 @@ class SettingsDialog(QDialog):
                                     "installation, which asks for your password. Off: use \"Check for app updates\" in the tray menu.")
         self.auto_update.setChecked(s.auto_update)
         root.addWidget(self.auto_update)
+        self.prereleases = QCheckBox("Also offer pre-releases (test versions)")
+        self.prereleases.setToolTip("Versions that are published for testing and may be broken. Signed like every release, and installed\n"
+                                    "only when you start it. Leave off unless you want to test.")
+        self.prereleases.setChecked(s.update_prereleases)
+        root.addWidget(self.prereleases)
 
         self.keep = QSpinBox()
         self.keep.setRange(10, 5000)
@@ -428,6 +433,7 @@ class SettingsDialog(QDialog):
         s.autostart = self.autostart.isChecked()
         s.history_keep = self.keep.value()
         s.auto_update = self.auto_update.isChecked()
+        s.update_prereleases = self.prereleases.isChecked()
         s.confirm_before_remove = self.confirm_rm.isChecked()
         s.validate()
         return s

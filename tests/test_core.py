@@ -1832,6 +1832,11 @@ class UpdaterTest(unittest.TestCase):
                 rel("v0.2.0", full), rel("v0.3.0", full), rel("lists", full)]
         with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
             self.assertEqual(updater.latest_release().version, "0.3.0")
+        data.append(rel("v0.4.0", full, prerelease=True))
+        data.append(rel("v0.5.0", full, prerelease=True, draft=True))
+        with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
+            self.assertEqual(updater.latest_release().version, "0.3.0")  # pre-releases are opt-in
+            self.assertEqual(updater.latest_release(prereleases=True).version, "0.6.0")  # drafts (0.7.0, 0.5.0) never
         with mock.patch.object(updater, "_get", return_value=b"[]"):
             self.assertIsNone(updater.latest_release())
 
@@ -1923,6 +1928,16 @@ class UpdaterTest(unittest.TestCase):
         self.assertTrue(updater._host_ok("https://objects.githubusercontent.com/x"))
         self.assertFalse(updater._host_ok("https://evilgithub.com/x"))
         self.assertFalse(updater._host_ok("http://github.com/x"))
+
+
+class ReleaseWorkflowTest(unittest.TestCase):
+    def test_pre_releases_get_no_archive_for_old_installations(self):
+        """Old updaters know no opt-in; they only see releases with the archive."""
+        text = (Path(__file__).parent.parent / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("PRERELEASE: ${{ github.event.release.prerelease }}", text)
+        archive_uploads = [ln.strip() for ln in text.splitlines() if "upload dist/cachy-security-scanner-*.tar.gz" in ln]
+        self.assertEqual(len(archive_uploads), 1)
+        self.assertTrue(archive_uploads[0].startswith("false/v0.2.*)"), archive_uploads)
 
 
 class BootstrapTest(unittest.TestCase):

@@ -83,6 +83,7 @@ class Settings:
     warn_other_aur_helper: bool = True  # start-up hint when an AUR helper other than paru is installed
     autostart: bool = True  # start at login (XDG autostart entry)
     auto_update: bool = True  # app updates from GitHub Releases only
+    update_prereleases: bool = False  # opt-in: also offer releases marked as pre-release (test versions)
 
     def validate(self) -> None:
         self.history_keep = max(10, min(int(self.history_keep), 5000))
