@@ -25,7 +25,7 @@ NAMESPACE = "aur-auto-scanner-package"  # a signature of the lists or of other f
 PKGNAME = "aur-auto-scanner"
 # The newest version line (major, minor) this version may update to; releases of later lines are ignored. To move on,
 # the last release of a line raises it: see "Version lines" in docs/maintainers.md before changing it.
-MAX_LINE = (0, 3)
+MAX_LINE = (0, 2)
 SSH_KEYGEN, PACMAN, VERCMP = "/usr/bin/ssh-keygen", "/usr/bin/pacman", "/usr/bin/vercmp"
 WORK_ROOT = "/run"
 MAX_PACKAGE, MAX_SIGNATURE = 50 * 1024 * 1024, 100 * 1024

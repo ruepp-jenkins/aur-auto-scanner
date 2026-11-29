@@ -113,8 +113,8 @@ class InstallUpdateTest(unittest.TestCase):
 
     def test_a_later_version_line_needs_the_stepping_release_first(self):
         self._info("aur-auto-scanner 0.4.0-1", "aur-auto-scanner 0.2.0-1")
-        self._refused("install the newest 0.3 version first")
-        with mock.patch.object(iu, "MAX_LINE", (0, 4)):  # what a stepping release ships
+        self._refused("install the newest 0.2 version first")
+        with mock.patch.object(iu, "MAX_LINE", (0, 4)):  # what a stepping release would ship
             self.assertEqual(iu.install(str(self.pkg), str(self.sig)), 0)
 
     def test_which_versions_belong_to_an_allowed_line(self):

@@ -56,7 +56,7 @@ If pacman cannot download new dependencies, update the system first (`sudo pacma
 The app also restarts when you install a new package yourself, with the version you want:
 
 ```bash
-VERSION=0.3.0   # from the releases page; see "Version lines" below
+VERSION=0.2.4   # from the releases page; see "Version lines" below
 cd /tmp && curl -LO https://github.com/ruepp-jenkins/aur-auto-scanner/releases/download/v$VERSION/aur-auto-scanner.pkg.tar.zst && sudo pacman -U aur-auto-scanner.pkg.tar.zst
 ```
 
@@ -105,17 +105,26 @@ sequenceDiagram
 
 ## 🚚 Coming from "CachyOS Security Scanner"
 
-Up to 0.2.x the project was called *CachyOS Security Scanner* (package `cachy-security-scanner`). The last 0.2 version
-offers the update to **AUR Auto Scanner** like any other, with one difference: pacman asks
-**`Remove cachy-security-scanner? [y/N]`**, because the new package replaces the old one. Answer **y**; with the default
-*No* nothing changes. The terminal says this before pacman asks.
+Up to 0.2.3 the project was called *CachyOS Security Scanner* (package `cachy-security-scanner`).
 
-- At the first start the new app takes over your settings, history, downloaded scanners and your autostart choice. The
-  folders are renamed from `cachy-security-scanner` to `aur-auto-scanner`.
+> ⚠️ **Those versions cannot update themselves to the new name.** They do not even announce it: they only look for a
+> package with the old name and keep saying they are up to date. Install **AUR Auto Scanner** by hand, once.
+
+1. Quit the old app (tray menu → **Quit**).
+2. Download and install the new package:
+
+   ```bash
+   cd /tmp && curl -LO https://github.com/ruepp-jenkins/aur-auto-scanner/releases/latest/download/aur-auto-scanner.pkg.tar.zst && sudo pacman -U aur-auto-scanner.pkg.tar.zst
+   ```
+
+3. pacman asks **`Remove cachy-security-scanner? [y/N]`**, because the new package replaces the old one. Answer **y**;
+   with the default *No* nothing changes.
+4. Start **AUR Auto Scanner** from the application menu.
+
+- At the first start it takes over your settings, history, downloaded scanners and your autostart choice. The folders
+  are renamed from `cachy-security-scanner` to `aur-auto-scanner`.
 - The desktop may treat it as a new program: check the tray icon's visibility and notification settings.
-- If you install the package by hand while the old app runs, quit the old one first (tray menu → *Quit*).
-- Versions **before 0.2.0** first get the last 0.2 version, as long as they still find it. Otherwise install the current
-  package by hand with the command above; it takes your data over, too.
+- This way skips the signature check of the app; later updates are checked as usual.
 
 ## If an update does not install
 

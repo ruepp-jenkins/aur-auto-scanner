@@ -1,4 +1,4 @@
-"""Take over what the app kept in the home folder under its old name (versions before 0.3.0). No Qt.
+"""Take over what the app kept in the home folder under its old name (versions up to 0.2.3). No Qt.
 
 Runs at every start of the installed package and does nothing once the old folders are gone. What exists under the new
 name is never overwritten.

@@ -24,7 +24,7 @@ def lock_path() -> Path:
 
 
 def _old_lock_path() -> Path:
-    """The lock of versions before 0.3.0, which had another name."""
+    """The lock of versions up to 0.2.3, which had another name."""
     new = lock_path()
     if new.name == "instance.lock":
         return new.parent.with_name("cachy-security-scanner") / new.name

@@ -41,19 +41,18 @@ line, and a change of the updater or of stored data can rely on where its users 
 Never raise `MAX_LINE` "just in case", and keep the stepping release published: everybody who updates late passes
 through it. A `pacman -U` by hand is not limited.
 
-### The new name (0.2 → 0.3)
+### The new name (from 0.2.4)
 
-0.3.0 renamed the project from *CachyOS Security Scanner* (`cachy-security-scanner`, repository
-`cachyos-security-scanner`) to **AUR Auto Scanner**. In this order:
+0.2.4 renamed the project from *CachyOS Security Scanner* (`cachy-security-scanner`, repository
+`cachyos-security-scanner`) to **AUR Auto Scanner**, in one step.
 
-1. Rename the repository on GitHub (*Settings → General → Repository name*). GitHub redirects the old address, which
-   installed copies keep using. **Never** create a repository or fork under the old name again, and keep the account name.
-2. Publish the last 0.2 release (the stepping release). It still has the old name; its updater and `install-update` also
-   accept `aur-auto-scanner.pkg.tar.zst` and `.sshsig`, signed in the namespace `aur-auto-scanner-package`.
-3. Publish `v0.3.0`. Its `PKGBUILD` builds from the new address, so step 1 must be done.
+- Rename the repository on GitHub **before** publishing the release: the `PKGBUILD` builds from the new address. GitHub
+  redirects the old one. **Never** create a repository or fork under the old name again, and keep the account name.
+- Installations up to 0.2.3 are **not** offered the new package and have to install it by hand: say so at the top of the
+  release notes, with the commands from [Updates](updates.md#-coming-from-cachyos-security-scanner).
 
 Kept under the old name, because installed copies depend on it: the signature namespaces of the community lists
-(`cachy-security-scanner-fplist`, `-blocklist`), `migrate.py` (takes the user's data over) and, **until 0.4.0**, the link
+(`cachy-security-scanner-fplist`, `-blocklist`), `migrate.py` (takes the user's data over) and, **until 0.3.0**, the link
 `/usr/bin/cachy-security-scanner` in the package.
 
 ## Community lists
@@ -75,8 +74,8 @@ the entry format and review rules.
 
 ### Installations before 0.2.0
 
-They only update through the archive that 0.2.x releases carry. Releases from 0.3.0 on have none, so versions 0.0.4 and
-later still find the last 0.2.x, **but only while it is among the 20 newest releases** (the community-list release
+They only update through the archive that the releases 0.2.0 to 0.2.3 carry. Releases from 0.2.4 on have none, so
+versions 0.0.4 and later still find 0.2.3, **but only while it is among the 20 newest releases** (the community-list release
 counts): their code reads no further. 0.0.1 to 0.0.3 only look at the newest release. Everybody else has to install by
 hand (say so in the release notes).
 

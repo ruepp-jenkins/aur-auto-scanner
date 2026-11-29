@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='Tray app that runs AUR malware checkers in the background and notifies on findings'
 url='https://github.com/ruepp-jenkins/aur-auto-scanner'
 arch=('any')
-replaces=('cachy-security-scanner')  # the name before 0.3.0
+replaces=('cachy-security-scanner')  # the name up to 0.2.3
 conflicts=('cachy-security-scanner')
 license=('MIT')
 depends=('python' 'git' 'openssh' 'pyside6' 'libnotify' 'pacman' 'sudo'
@@ -32,7 +32,7 @@ package() {
   find "$pkgdir/usr/lib/$pkgname" -type f -exec chmod 644 {} +
   install -Dm755 src/aur_auto_scanner/install_update.py "$pkgdir/usr/lib/$pkgname/install-update"
   install -Dm755 data/aur-auto-scanner "$pkgdir/usr/bin/aur-auto-scanner"
-  # Until 0.4.0: autostart entries in home folders and the still running old version start the old name.
+  # Until 0.3.0: autostart entries in home folders start the old name.
   ln -s aur-auto-scanner "$pkgdir/usr/bin/cachy-security-scanner"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 data/aur-auto-scanner.hook "$pkgdir/usr/share/libalpm/hooks/aur-auto-scanner.hook"

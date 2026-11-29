@@ -2008,7 +2008,7 @@ class UpdaterTest(unittest.TestCase):
 
 
 class MigrationTest(unittest.TestCase):
-    """What versions before 0.3.0 kept under the old name is taken over."""
+    """What versions up to 0.2.3 kept under the old name is taken over."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -2092,16 +2092,13 @@ class ReleaseLineGuardTest(unittest.TestCase):
         self.assertTrue(check("v0.3.0-rc1", (0, 3), ["v0.2.9"])[0])
 
     def test_the_stepping_release_must_be_published_and_complete(self):
-        assets = [{"name": n} for n in self.guard.OLD_NAME_ASSETS]
+        assets = [{"name": n} for n in self.guard.ASSETS]
         self.assertEqual(self.guard.unpublished("v0.2.9", {"assets": assets}), "")
         for info in ({"assets": assets, "isPrerelease": True}, {"assets": assets, "isDraft": True}, {"assets": []},
                      {"assets": assets[:1]}):
             self.assertTrue(self.guard.unpublished("v0.2.9", info), info)
         from aur_auto_scanner import updater
         self.assertEqual(self.guard.ASSETS, (updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET))
-        old = [{"name": n} for n in self.guard.OLD_NAME_ASSETS]  # the stepping release of 0.2 has the old name
-        self.assertEqual(self.guard.unpublished("v0.2.9", {"assets": old}), "")
-        self.assertTrue(self.guard.unpublished("v0.3.9", {"assets": old}))
 
     def test_the_guard_reads_the_real_constant(self):
         from aur_auto_scanner import install_update
