@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -2070,6 +2071,16 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual(reset.perform(), [])
         self.assertFalse((self.t / "data/cachy-security-scanner").exists())
         self.assertFalse((self.t / "config/autostart/cachy-security-scanner.desktop").exists())
+
+
+class ReleaseWorkflowTest(unittest.TestCase):
+    def test_every_artifact_a_job_downloads_is_uploaded_by_one(self):
+        """The workflow only runs when a release is published: a missing step must not show up there first."""
+        text = (Path(__file__).parent.parent / ".github" / "workflows" / "release.yml").read_text()
+        def names(action):
+            return set(re.findall(rf"{action}-artifact@\S+\s+with: \{{ name: ([\w-]+)", text))
+        self.assertTrue(names("download"))
+        self.assertEqual(names("download") - names("upload"), set())
 
 
 class ReleaseLineGuardTest(unittest.TestCase):
