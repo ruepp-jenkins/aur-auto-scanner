@@ -1983,6 +1983,15 @@ class ReleaseLineGuardTest(unittest.TestCase):
         self.assertTrue(check("v0.3.0", (0, 3), [])[0])
         self.assertTrue(check("v0.3.0-rc1", (0, 3), ["v0.2.9"])[0])
 
+    def test_the_stepping_release_must_be_published_and_complete(self):
+        assets = [{"name": n} for n in self.guard.ASSETS]
+        self.assertEqual(self.guard.unpublished("v0.2.9", {"assets": assets}), "")
+        for info in ({"assets": assets, "isPrerelease": True}, {"assets": assets, "isDraft": True}, {"assets": []},
+                     {"assets": assets[:1]}):
+            self.assertTrue(self.guard.unpublished("v0.2.9", info), info)
+        from cachy_sec import updater
+        self.assertEqual(self.guard.ASSETS, (updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET))
+
     def test_the_guard_reads_the_real_constant(self):
         from cachy_sec import install_update
         source = Path(install_update.__file__).read_text()
@@ -2015,8 +2024,9 @@ class BootstrapTest(unittest.TestCase):
         code, run, crash = run_with(75, 0)
         self.assertEqual((code, run.call_count, crash.called), (0, 2, False))
         self.assertEqual(run.call_args.kwargs["env"]["CACHY_SEC_SUPERVISED"], "2")
-        self.assertTrue(run_with(1)[2].called)
-        for quiet in (0, 3, -15):  # normal end, no tray, ended by a signal (logout)
+        for crash_code in (1, -6, -11):  # error, abort (e.g. Qt), segmentation fault
+            self.assertTrue(run_with(crash_code)[2].called, crash_code)
+        for quiet in (0, 3, -1, -2, -15):  # normal end, no tray, logout / Ctrl+C / kill
             self.assertFalse(run_with(quiet)[2].called, quiet)
 
 

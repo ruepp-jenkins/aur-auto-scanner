@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Guard for the release workflow: can installations get to this version? ("Version lines" in docs/maintainers.md)
 
-    check-release-line.py vX.Y.Z
+    check-release-line.py vX.Y.Z [--published]
 
 Fails when the release could not update within its own line, or when it opens a new line and the last release of the
 line before does not allow that line yet: nobody would ever be offered the new one. Prints the tag of that stepping
-release when there is one, so that the workflow can make sure it is no pre-release. Needs the git history (tags).
+release when there is one. With --published (the workflow; needs `gh`) that release must also reach everybody: not a
+draft or pre-release, and with the package and its signature. Needs the git history (tags).
 """
+import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ("cachy-security-scanner.pkg.tar.zst", "cachy-security-scanner.pkg.tar.zst.sshsig")  # what the app needs
 FIRST_LINE = (0, 2)  # earlier versions had no lines
 HELPER = "src/cachy_sec/install_update.py"
 
@@ -51,11 +54,30 @@ def problem(tag: str, source: str, tags: list[str], source_of) -> tuple[str, str
     return "", step
 
 
+def unpublished(step: str, info: dict) -> str:
+    """Why installations would not be offered the stepping release, or "". `info`: gh release view --json."""
+    if info.get("isDraft") or info.get("isPrerelease"):
+        return f"{step} is a draft or pre-release: not everybody would get it"
+    missing = [n for n in ASSETS if n not in [a.get("name") for a in info.get("assets", [])]]
+    return f"the release {step} has no {' and no '.join(missing)}: its release workflow did not finish" if missing else ""
+
+
+def release_info(tag: str) -> dict:
+    p = subprocess.run(["gh", "release", "view", tag, "--json", "isDraft,isPrerelease,assets"], capture_output=True,
+                       text=True, cwd=ROOT)
+    if p.returncode != 0:
+        sys.exit(f"error: no release for {tag}: {p.stderr.strip()}")
+    return json.loads(p.stdout)
+
+
 def main() -> None:
-    if len(sys.argv) != 2:
+    published = "--published" in sys.argv[2:]
+    if len(sys.argv) != (3 if published else 2):
         sys.exit(__doc__)
     why, step = problem(sys.argv[1], (ROOT / HELPER).read_text(), git("tag").split(),
                         lambda t: git("show", f"{t}:{HELPER}"))
+    if not why and step and published:
+        why = unpublished(step, release_info(step))
     if why:
         sys.exit(f"error: {why}")
     print(step)

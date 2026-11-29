@@ -87,7 +87,7 @@ notification of your desktop.
 | **Update** / **Update failed** | after your *Yes*: downloading, or why it did not work | normal |
 | **Update check** / **Security scanner updated** | result of a manual check, or a new version was installed | normal |
 | **Restart needed** | the app could not start the new version itself: start it again | normal |
-| **CachyOS Security Scanner did not start** | the app ended with an error right after the start | critical |
+| **CachyOS Security Scanner did not start** | the app ended with an error or crashed right after the start | critical |
 | **Security scanner** | you start the app although it already runs (*Already running*) | normal |
 | **Update waiting** | an update is installed but the restart waits (a scan runs, or a window is open) | normal |
 

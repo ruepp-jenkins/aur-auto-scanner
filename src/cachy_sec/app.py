@@ -146,6 +146,7 @@ class Tray(QObject):
         self.update_tray: QSystemTrayIcon | None = None  # second icon while one is offered
         self.update_box = None  # the open "install now?" question
         self._installing = False  # the package is being downloaded
+        self._recheck = False  # what the running update check looks for has changed: ask again
         self._watch_until = 0.0
         self._installed_at_start = updater.installed_package_version() if updater.mode() != "source" else None
         self.reset_requested = False  # "Reset everything": main() deletes after the event loop has ended
@@ -395,9 +396,9 @@ class Tray(QObject):
             if p.exists() and str(p) not in self.watcher.files() + self.watcher.directories():
                 self.watcher.addPath(str(p))
 
-    def check_update(self, manual: bool) -> None:
+    def check_update(self, manual: bool, force: bool = False) -> None:
         # in bridge mode nothing can be updated any more without the new package: always look
-        if not (manual or self.settings.auto_update or updater.mode() == "bridge"):
+        if not (manual or force or self.settings.auto_update or updater.mode() == "bridge"):
             return
         if self._update_running:
             return
@@ -409,6 +410,10 @@ class Tray(QObject):
         self._update_running = False
         if self.pending_version:
             return  # already installed, waiting for the restart
+        if self._recheck:  # this answer is for the old settings
+            self._recheck = False
+            self.check_update(manual=self.upd_manual, force=True)
+            return
         if state == "available":
             self._offer_update(msg)
             if self.upd_manual:
@@ -419,6 +424,16 @@ class Tray(QObject):
         if self.upd_manual:
             notify.notify("Update check", msg if state == "current" else f"Update check failed: {msg}",
                           kind="good" if state == "current" else "bad")
+
+    def _prereleases_changed(self) -> None:
+        """What is offered, or about to be, may be wrong now. A shown offer is replaced by a fresh answer, also with
+        automatic checks off; otherwise it would just be gone."""
+        offered = bool(self.update_version)
+        self._withdraw_update()
+        if self._update_running:
+            self._recheck = True
+        else:
+            QTimer.singleShot(0, lambda: self.check_update(manual=False, force=offered))
 
     def _offer_update(self, version: str) -> None:
         """Menu entry, second tray icon and one notification per version."""
@@ -920,7 +935,9 @@ class Tray(QObject):
         """A running job would write its files again after they were deleted."""
         if self.busy or self.binary_busy:
             return "A scan is running."
-        if self._update_running or self._installing or self.install_watch.isActive():
+        # not while `install_watch` runs: a closed or cancelled terminal is never reported, and a reset does no harm
+        # to an installation (install-update has its own copy once it runs)
+        if self._update_running or self._installing:
             return "An app update is being checked or installed."
         return None
 
@@ -946,9 +963,8 @@ class Tray(QObject):
     def _settings_saved(self, dlg) -> None:
         had_prereleases = self.settings.update_prereleases
         self.settings = dlg.result_settings()
-        if self.settings.update_prereleases != had_prereleases:  # what is offered may be wrong now: look again
-            self._withdraw_update()
-            QTimer.singleShot(0, lambda: self.check_update(manual=False))
+        if self.settings.update_prereleases != had_prereleases:
+            self._prereleases_changed()
         self._save_settings()
         self._apply_settings()
         autostart.apply(self.settings.autostart)

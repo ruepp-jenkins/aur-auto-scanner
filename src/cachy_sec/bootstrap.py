@@ -7,6 +7,7 @@ current directory can put other code in place of the app.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -19,6 +20,7 @@ RESTART_EXIT_CODE = 75  # "restart me"
 NO_TRAY_EXIT_CODE = 3
 SUPERVISED_ENV = "CACHY_SEC_SUPERVISED"
 CRASH_WINDOW_S = 30
+ENDED_ON_PURPOSE = (-signal.SIGHUP, -signal.SIGINT, -signal.SIGTERM)  # logout, Ctrl+C, kill
 CHILD = "import sys; sys.path.insert(0, sys.argv.pop(1)); from cachy_sec.app import main; sys.exit(main())"
 
 
@@ -31,7 +33,8 @@ def _report_crash(code: int) -> None:
     """There is no older version to fall back to: say where to get another one."""
     try:
         subprocess.run(["notify-send", "-u", "critical", "CachyOS Security Scanner did not start",
-                        f"It ended with error {code}; nothing is being scanned. Other versions: {RELEASES}"], timeout=10)
+                        f"It ended with {'signal ' + str(-code) if code < 0 else 'error ' + str(code)}; nothing is being "
+                        f"scanned. Other versions: {RELEASES}"], timeout=10)
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -46,7 +49,8 @@ def main() -> int:
             if code_dir == CODE_DIR and os.path.exists(LAUNCHER):
                 os.execv(LAUNCHER, [LAUNCHER])  # also replaces this supervisor with the new one
             continue
-        if rc > 0 and rc != NO_TRAY_EXIT_CODE and time.monotonic() - started < CRASH_WINDOW_S:
+        # a negative code is a signal: an abort or segmentation fault (e.g. from Qt) is a crash like any other
+        if (rc not in (0, NO_TRAY_EXIT_CODE, *ENDED_ON_PURPOSE) and time.monotonic() - started < CRASH_WINDOW_S):
             _report_crash(rc)
         return rc
 

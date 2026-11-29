@@ -328,7 +328,7 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0],
                          ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
         self.assertTrue(tray.install_watch.isActive())
-        self.assertEqual(tray._reset_blocker(), "An app update is being checked or installed.")
+        self.assertIsNone(tray._reset_blocker())  # the terminal may have been closed long ago
         with mock.patch.object(appmod.updater, "installed_changed", return_value="0.3.0"):
             tray._check_installed()
         self.assertEqual(tray.pending_version, "0.3.0")
@@ -367,6 +367,25 @@ class GuiTest(unittest.TestCase):
             pump(lambda: check.call_count == 2 and not tray._update_running, 5)
             check.assert_called_with(True)
         self.assertTrue(json.loads(Path(st.config_path()).read_text())["update_prereleases"])
+
+    def test_changing_the_pre_release_choice_keeps_the_offer_correct(self):
+        tray = self._tray()
+        tray.settings.auto_update = False
+        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
+             mock.patch.object(appmod.updater, "check_available", return_value=("available", "0.2.1")) as check:
+            tray._update_done("available", "0.2.3")  # found by a manual check
+            tray._prereleases_changed()
+            pump(lambda: check.called and not tray._update_running, 5)
+            self.assertEqual(tray.update_version, "0.2.1")  # looked again although automatic checks are off
+            # an answer that was on its way while the choice changed is not used
+            check.reset_mock()
+            tray._withdraw_update()
+            tray._update_running = True
+            tray._prereleases_changed()
+            tray._update_done("available", "0.2.9")  # the old question
+            self.assertNotEqual(tray.update_version, "0.2.9")
+            pump(lambda: check.called and not tray._update_running, 5)
+            self.assertEqual(tray.update_version, "0.2.1")
 
     def _open_tour(self):
         tray = self._tray(tour=True)

@@ -11,7 +11,8 @@
 2. **Nothing to bump in the code.** The version comes from the release tag. The workflow stamps it into
    `src/cachy_sec/__init__.py`, `pyproject.toml` and `PKGBUILD` with `scripts/set-version.sh` (the files in git stay at `0.0.0`). The script also stamps the commit shown in the *About* window.
 3. **Create a GitHub release** tagged `vX.Y.Z` (the tag must point to a commit that contains the current workflows).
-   `.github/workflows/release.yml` builds the package, installs and starts it in an Arch container, signs it in a
+   `.github/workflows/release.yml` builds the package, installs it in an Arch container, builds the tray and its windows
+   there (`scripts/smoke-installed.py`) and starts it, signs it in a
    separate job and attaches `cachy-security-scanner.pkg.tar.zst`, `….pkg.tar.zst.sshsig` and the `PKGBUILD`. For 0.2.x
    it also attaches the archive for installations older than 0.2.0 (`cachy-security-scanner-X.Y.Z.tar.gz`,
    `SHA256SUMS`, `SHA256SUMS.sig`).
@@ -40,7 +41,7 @@ line, and a change of the updater or of stored data can rely on where its users 
 2. Test it (as a pre-release with a version number of its own), then publish it as a **normal** release. This is the
    stepping release. Its updater is the one that leads to 0.3, so make sure it works.
 3. Publish `v0.3.0`; its code has `MAX_LINE = (0, 3)`. The workflow refuses to build it if the newest 0.2 release does
-   not allow 0.3 or is a pre-release (`scripts/check-release-line.py`).
+   not allow 0.3, is a pre-release or lacks the package or its signature (`scripts/check-release-line.py`).
 
 Never raise `MAX_LINE` "just in case", and keep the stepping release published: everybody who updates late passes
 through it. A `pacman -U` by hand is not limited.
@@ -60,7 +61,7 @@ the entry format and review rules.
   checksum file of the archive. The public key is in `updater.py` and in `install_update.py` (a test compares them).
 - `install_update.py` is installed as `/usr/lib/cachy-security-scanner/install-update` and runs as root. It must stay
   standard-library only: installations without it run the same source with `sudo python -I -c`.
-- **A broken package is not undone automatically.** The workflow therefore starts the built package before publishing.
+- **A broken package is not undone automatically.** The workflow therefore builds the tray of the built package before publishing.
 
 ### The transition for installations older than 0.2.0 (0.2.x only)
 

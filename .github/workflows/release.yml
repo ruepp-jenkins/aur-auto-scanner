@@ -31,17 +31,8 @@ jobs:
         run: |
           pacman -U --noconfirm /tmp/out/cachy-security-scanner.pkg.tar.zst
           test -x /usr/lib/cachy-security-scanner/install-update
-          cd / && QT_QPA_PLATFORM=offscreen python -I - <<'PY'
-          import importlib, pkgutil, sys
-          sys.path.insert(0, "/usr/lib/cachy-security-scanner")
-          import cachy_sec
-          for module in pkgutil.walk_packages(cachy_sec.__path__, "cachy_sec."):
-              if module.name != "cachy_sec.__main__":
-                  importlib.import_module(module.name)
-          from cachy_sec import updater
-          assert updater.mode() == "package", updater.mode()
-          assert updater.installed_package_version() == cachy_sec.__version__
-          PY
+          # every module, the tray and its windows: without a system tray the launcher below never gets that far
+          cd / && timeout 300 python -I "$GITHUB_WORKSPACE/scripts/smoke-installed.py"
           rc=0; QT_QPA_PLATFORM=offscreen timeout 120 cachy-security-scanner || rc=$?
           test "$rc" = 3  # it starts and only misses a system tray
       - uses: actions/upload-artifact@v7
@@ -58,9 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          step=$(python scripts/check-release-line.py "$GITHUB_REF_NAME")
-          # the release that leads to a new line has to reach everybody: a pre-release only reaches those who opted in
-          [ -z "$step" ] || test "$(gh release view "$step" --json isPrerelease --jq .isPrerelease)" = false
+          # also: the release that leads to a new line must be a normal, complete release, or nobody gets there
+          python scripts/check-release-line.py "$GITHUB_REF_NAME" --published
       - name: Old installations can take this version over
         run: python scripts/check-old-updaters.py
       - name: Stamp version from the release tag
