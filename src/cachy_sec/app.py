@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 import time
 
-from . import (about, autostart, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, scheduler,
-               singleton, updater)
+from . import (about, autostart, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, reset,
+               scheduler, singleton, updater)
 from .scanners import clamd
 from .scanners.base import ERROR, USABLE, ScanResult
 from .settings import Settings, config_path
@@ -121,6 +121,7 @@ class Tray(QObject):
         self.rescan_pending = False
         self._unsaved = False  # True while the last settings save failed
         self.pending_version, self._restart_waited, self._restart_hinted = "", 0, False
+        self.reset_requested = False  # "Reset everything": main() deletes after the event loop has ended
         self.last_report: engine.Report | None = None
         self.pool = QThreadPool.globalInstance()
         self.done = _Done()
@@ -777,14 +778,34 @@ class Tray(QObject):
         dlg = SettingsDialog(self.settings)
         dlg.accepted.connect(lambda: self._settings_saved(dlg))  # read the values before the dialog is deleted
         dlg.finished.connect(lambda _: self._settings_closed(dlg))
+        dlg.reset_blocker = self._reset_blocker
         self.settings_dlg = dlg  # only after the wiring worked: a half-built window must never be "the" settings window
         dlg.show()
 
     def _settings_closed(self, dlg) -> None:
         self.settings_dlg = None
         dlg.deleteLater()
-        if dlg.wants_tour:
+        if dlg.wants_reset:
+            self._quit_for_reset()
+        elif dlg.wants_tour:
             QTimer.singleShot(0, self.open_tour)
+
+    def _reset_blocker(self) -> str | None:
+        """A running job would write its files again after they were deleted."""
+        if self.busy or self.binary_busy:
+            return "A scan is running."
+        if self._update_running:
+            return "An app update is being checked or installed."
+        return None
+
+    def _quit_for_reset(self) -> None:
+        self.reset_requested = True
+        for timer in (self.timer, self.debounce, self.restart_timer, self.upd_timer, self.bin_timer,
+                      self.lists_timer, self.deferred_timer):
+            timer.stop()
+        self.watcher.blockSignals(True)
+        self.tray.hide()
+        QApplication.exit(0)  # not quit(): that would first close windows, whose handlers may write files
 
     def _save_settings(self) -> None:
         try:
@@ -819,8 +840,24 @@ def main() -> int:
     else:
         print("No system tray available", file=sys.stderr)
         return 1
-    tray = Tray(app)  # noqa: F841 - keep reference
-    return app.exec()
+    tray = Tray(app)  # keep the reference
+    code = app.exec()
+    if tray.reset_requested:
+        _finish_reset(tray)
+    return code
+
+
+def _finish_reset(tray: Tray) -> None:
+    """Delete once nothing runs any more; the single-instance lock is still held, so no second app interferes."""
+    tray.pool.waitForDone(60_000)  # e.g. a list download that would write its file again
+    problems = reset.perform()
+    for problem in problems:
+        print(f"reset: {problem}", file=sys.stderr)
+    if problems:
+        notify.notify("Reset incomplete", "\n".join(problems)[:600], kind="bad", urgent=True)
+    else:
+        notify.notify("Security scanner reset", "Everything was deleted. Start the app again from the application menu.",
+                      kind="good")
 
 
 if __name__ == "__main__":

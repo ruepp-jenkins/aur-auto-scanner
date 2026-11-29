@@ -155,7 +155,21 @@ Open an issue: [github.com/ruepp-jenkins/cachyos-security-scanner/issues](https:
 
 ## 🧹 Reset
 
-Stop the app (tray → **Quit**), then remove what you want to reset:
+**Everything at once:** *Settings → **Reset everything…*** (at the bottom). After your confirmation the app closes and
+deletes:
+
+- `~/.config/cachy-security-scanner/` (settings, accepted findings)
+- `~/.local/share/cachy-security-scanner/` (history, scanner checkouts and builds, downloaded app updates)
+- `~/.cache/cachy-security-scanner/` (community lists, fetched AUR packages)
+- your autostart entry `~/.config/autostart/cachy-security-scanner.desktop`, and the ClamAV timer of earlier versions
+
+A notification says when it is done. Start the app again from the application menu: it begins like a new installation,
+with the welcome tour, and runs the packaged version until it updates itself again. **Not** touched: the installed
+package and its pacman hook, AUR helper caches and their settings (for example yay's `keepSrc`), data that the scanners
+or `cargo` keep in their own folders, and a log that a still open ClamAV terminal window writes afterwards. If one of
+the three folders is a symbolic link, it is left alone and the notification names it.
+
+**Only parts:** stop the app (tray → **Quit**), then remove what you want to reset:
 
 | Reset | Command |
 |---|---|
@@ -165,4 +179,4 @@ Stop the app (tray → **Quit**), then remove what you want to reset:
 | fetched AUR packages (fetched again at the next scan) | `rm -rf ~/.cache/cachy-security-scanner/aur` |
 | scanner checkouts (re-cloned at the next scan) | `rm -rf ~/.local/share/cachy-security-scanner/vendor` |
 | downloaded update (back to the packaged version) | `rm -rf ~/.local/share/cachy-security-scanner/updates` |
-| everything | all of the above plus `rm -rf ~/.cache/cachy-security-scanner` |
+| everything | use *Reset everything…* (above) |

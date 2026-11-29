@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cachy_sec import engine, scheduler, updater  # noqa: E402
 from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import blocklist, deferred, fetch_missing, gaming, signedlist  # noqa: E402
+from cachy_sec import autostart, blocklist, deferred, fetch_missing, gaming, reset, signedlist  # noqa: E402
 from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
 from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from cachy_sec.settings import Settings  # noqa: E402
@@ -733,6 +733,51 @@ class GamingTest(unittest.TestCase):
             self.assertFalse(gaming.gaming_active(self._proc("reaper", cmdline=("/opt/REAPER/reaper", "song.rpp"))))
             self.assertFalse(gaming.gaming_active(self._proc("steam", "bash")))
             run.assert_not_called()
+
+
+class ResetTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(tmp.name)
+        env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.t / "cfg"), "XDG_DATA_HOME": str(self.t / "data"),
+                                           "XDG_CACHE_HOME": str(self.t / "cache")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_deletes_the_apps_folders_and_nothing_else(self):
+        keep = self.t / "precious"
+        keep.mkdir()
+        (keep / "file").write_text("x")
+        for folder in reset.folders():
+            (folder / "sub").mkdir(parents=True)
+            (folder / "sub" / "f").write_text("x")
+            (folder / "link").symlink_to(keep)  # removed, its target is not
+        locked = reset.folders()[2] / "aur" / "work"  # as unpacked package sources can be
+        locked.mkdir(parents=True)
+        (locked / "f").write_text("x")
+        locked.chmod(0o500)
+        autostart.user_file().parent.mkdir(parents=True)
+        autostart.user_file().write_text("x")
+        other = self.t / "cfg" / "other.conf"
+        other.write_text("x")
+        self.assertEqual(reset.perform(), [])
+        self.assertFalse(any(f.exists() for f in reset.folders()))
+        self.assertFalse(autostart.user_file().exists())
+        self.assertTrue(other.exists() and (keep / "file").exists())
+        self.assertEqual(reset.perform(), [])  # nothing there: nothing to complain about
+
+    def test_a_linked_folder_is_left_alone_and_named(self):
+        target = self.t / "elsewhere"
+        target.mkdir()
+        (target / "file").write_text("x")
+        config = reset.folders()[0]
+        config.parent.mkdir(parents=True)
+        config.symlink_to(target)
+        problems = reset.perform()
+        self.assertEqual(len(problems), 1)
+        self.assertIn(str(config), problems[0])
+        self.assertTrue((target / "file").exists())
 
 
 class DeferredTest(unittest.TestCase):

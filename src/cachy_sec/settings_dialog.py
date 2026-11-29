@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from . import blocklist, clamd_schedule, engine, fetch_confirm, fplist, icons, ignores, scanopts, updater
+from . import blocklist, clamd_schedule, engine, fetch_confirm, fplist, icons, ignores, reset_confirm, scanopts, updater
 from .options_dialog import OptionsDialog
 from .scanners import clamd
 from .scanners.aur_malware_check import AurMalwareCheck
@@ -262,6 +262,12 @@ class SettingsDialog(QDialog):
         self.tour_button.setToolTip("Closes the settings and opens the welcome tour.")
         self.tour_button.setAutoDefault(False)
         self.tour_button.clicked.connect(lambda _=False: self.show_tour())
+        self.wants_reset = False
+        self.reset_blocker = lambda: None  # set by the tray: why a reset is not possible right now
+        self.reset_button = bb.addButton("Reset everything…", QDialogButtonBox.ResetRole)
+        self.reset_button.setToolTip("Deletes all settings, history and downloads of this app and closes it.")
+        self.reset_button.setAutoDefault(False)
+        self.reset_button.clicked.connect(lambda _=False: self.reset_everything())
         outer.addWidget(bb)
         self._fit_to_screen()
 
@@ -276,6 +282,18 @@ class SettingsDialog(QDialog):
             return
         avail = screen.availableGeometry()
         self.resize(min(want_w, int(avail.width() * 0.9)), min(want_h, int(avail.height() * 0.85)))
+
+    def reset_everything(self) -> None:
+        """Ask, then close without saving; the tray quits and deletes (reset.perform)."""
+        why = self.reset_blocker()
+        if not why and not reset_confirm.confirm(self):
+            return
+        why = why or self.reset_blocker()  # something may have started while the question was open
+        if why:
+            QMessageBox.information(self, "Reset not possible now", f"{why} Try again when it has finished.")
+            return
+        self.wants_reset = True
+        self.reject()
 
     def show_tour(self) -> None:
         """Tour and settings are never open together (they would overwrite each other): close first, and ask what to do

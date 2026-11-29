@@ -81,7 +81,8 @@ All paths follow the XDG standard; the defaults are shown.
 | `/etc/xdg/autostart/cachy-security-scanner.desktop`, `/usr/share/applications/…`, `/usr/share/icons/hicolor/scalable/apps/…` | autostart entry, menu entry, icon |
 | `/usr/share/licenses/cachy-security-scanner/LICENSE` | license |
 
-The app writes **nothing** outside these places, except what the external tools do on their own (below).
+The app writes **nothing** outside these places, except what the external tools do on their own (below). *Reset
+everything…* in the settings [deletes what is in your home folder](troubleshooting.md#-reset) again.
 
 ## 👀 What the app reads
 

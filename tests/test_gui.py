@@ -166,6 +166,33 @@ class GuiTest(unittest.TestCase):
             pump(lambda: tray.tour_dlg is None, 3)
         check.assert_not_called()
 
+    def test_reset_asks_and_quits_only_when_confirmed_and_idle(self):
+        from PySide6.QtWidgets import QMessageBox
+        from cachy_sec import reset_confirm
+        tray = self._tray()
+        with mock.patch.object(appmod.QApplication, "exit") as leave:
+            tray.open_settings()
+            with mock.patch.object(reset_confirm, "confirm", return_value=False):
+                tray.settings_dlg.reset_button.click()
+            self.assertIsNotNone(tray.settings_dlg)
+            tray.busy = True
+            with mock.patch.object(reset_confirm, "confirm") as ask, mock.patch.object(QMessageBox, "information") as info:
+                tray.settings_dlg.reset_button.click()
+            ask.assert_not_called()
+            info.assert_called_once()
+            self.assertFalse(tray.reset_requested)
+            tray.busy = False
+            with mock.patch.object(reset_confirm, "confirm", return_value=True):
+                tray.settings_dlg.reset_button.click()
+            pump(lambda: tray.reset_requested, 3)
+        leave.assert_called_once_with(0)
+        self.assertFalse(tray.deferred_timer.isActive() or tray.upd_timer.isActive())
+        self.assertTrue(st.config_path().is_file())  # deleted only after the event loop has ended
+        appmod._finish_reset(tray)
+        self.assertFalse(st.config_path().parent.exists())
+        self.assertIn("Start the app again", appmod.notify.notify.call_args[0][1])
+        self.assertIn("Start it again yourself", reset_confirm.text())
+
     def _tray(self, tour: bool = False):
         if not tour:  # most tests are about an installation whose welcome tour is long done
             s = st.Settings.load()

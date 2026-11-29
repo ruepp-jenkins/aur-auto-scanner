@@ -40,6 +40,8 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 **Welcome tour.** `tour_dialog.py` (first start, `tour_done`; again via the button in the settings). It and the settings dialog are never open together (both write the settings). On a new installation `Tray._holding` (kept over restarts by the `tour-pending` marker) keeps automatic scans back until the tour closes and `_release_held` catches them up; existing installations keep scanning. The AUR helper hint waits for the tour. `RECOMMENDED` holds the per-scanner recommendations shown before applying; the tour's texts state behaviour (gaming mode, risks), so update them with it.
 
+**Reset.** `reset.py` lists and deletes everything the app keeps in the home folder; `app.main` runs it after the event loop has ended. A new place the app writes to must be added there, to `reset_confirm.text()` and to the Reset section of `docs/troubleshooting.md`.
+
 **About window.** `about.py` (no Qt) collects versions, paths and states, read-only; `about_dialog.py` shows them. `about.report_summary` is the *Versions* block of the report links: no paths in it.
 
 **Reporting.** `report.py` builds links to this repo's issue forms (`.github/ISSUE_TEMPLATE/*.yml`; query parameters must equal the form field ids) and only opens them in the browser, never sending anything; only short facts go into the URL (including the versions block from `about.report_summary`, built in a background thread), never log text or paths. Buttons (faint green = false positive, faint red = malicious, styles in `report.py`): findings window (per entry), history window, tray *Report a problem…* (`report_dialog.py`). Renaming a form field id means changing `report.py`.
