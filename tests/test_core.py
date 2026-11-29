@@ -71,12 +71,21 @@ class SchedulerTest(unittest.TestCase):
             p.write_text(json.dumps({"schema": 6, "binary_scan_paths": st.OLD_DEFAULT_BINARY_PATHS}))
             self.assertEqual(Settings.load(p).binary_scan_paths, st.DEFAULT_BINARY_PATHS)
             p.write_text(json.dumps({"schema": 6, "binary_scan_paths": ["/opt", "/srv"]}))
-            self.assertEqual(Settings.load(p).binary_scan_paths, ["/opt", "/srv"])  # a list the user made stays
+            self.assertEqual(Settings.load(p).binary_scan_paths, ["/opt", "/srv", bootstrap.CODE_DIR])  # own lists stay
             self.assertNotIn("/usr/lib", Settings().binary_scan_paths)  # too large: the scan has to stay quick
             p.write_text(json.dumps({"schema": 9, "binary_scan_paths": st.LIB_DEFAULT_BINARY_PATHS}))
             self.assertEqual(Settings.load(p).binary_scan_paths, st.DEFAULT_BINARY_PATHS)
             p.write_text(json.dumps({"schema": 9, "binary_scan_paths": ["/usr/lib", "/srv"]}))
             self.assertEqual(Settings.load(p).binary_scan_paths, ["/usr/lib", "/srv"])  # a list the user made stays
+            # the scanner's own files: in the defaults, added once to saved lists, and gone again if removed
+            self.assertIn("/usr/lib/cachy-security-scanner", Settings().binary_scan_paths)
+            p.write_text(json.dumps({"schema": 10, "binary_scan_paths": ["/usr/bin"]}))
+            self.assertEqual(Settings.load(p).binary_scan_paths, ["/usr/bin", bootstrap.CODE_DIR])
+            for kept in (["/usr/bin", bootstrap.CODE_DIR], ["/usr"]):  # there already, or covered
+                p.write_text(json.dumps({"schema": 10, "binary_scan_paths": kept}))
+                self.assertEqual(Settings.load(p).binary_scan_paths, kept)
+            p.write_text(json.dumps({"schema": 11, "binary_scan_paths": ["/usr/bin"]}))
+            self.assertEqual(Settings.load(p).binary_scan_paths, ["/usr/bin"])  # removed by the user
             p.write_text(json.dumps({"schema": 10, "binary_scan_paths": st.LIB_DEFAULT_BINARY_PATHS}))
             self.assertEqual(Settings.load(p).binary_scan_paths, st.LIB_DEFAULT_BINARY_PATHS)  # added on purpose
 

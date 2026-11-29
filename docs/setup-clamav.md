@@ -95,7 +95,7 @@ file doing its job.
   waiting until one has succeeded, with an hour between failed attempts.
   Details: [Settings](settings.md#binary-scan-with-clamav).
 
-Paths scanned by default: `/usr/bin`, `/usr/local/bin`, `~/.local/bin`, `/var/lib/flatpak/exports/bin`. Add your
+Paths scanned by default: `/usr/bin`, `/usr/local/bin`, `~/.local/bin`, `/var/lib/flatpak/exports/bin`, `/usr/lib/cachy-security-scanner` (the scanner's own files). Add your
 own under *Settings → Binary scan → Paths and options…* (one per line); paths that do not exist are skipped.
 
 `/usr/lib` and `/opt` are not included, to keep the scan quick and light. Many programs, also from AUR packages, keep

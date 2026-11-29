@@ -6,6 +6,8 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from .bootstrap import CODE_DIR
+
 DEFAULT_IGNORED = ["SCAN-001"]  # aur-scan: "package file could not be analyzed" is an analysis note, not a finding
 
 WEEK_MINUTES = 7 * 24 * 60
@@ -15,6 +17,7 @@ DEFAULT_BINARY_PATHS = [
     "/usr/local/bin",
     "~/.local/bin",
     "/var/lib/flatpak/exports/bin",
+    CODE_DIR,  # the scanner's own program files (its launcher is in /usr/bin)
 ]
 OLD_DEFAULT_BINARY_PATHS = ["/usr/bin", "/usr/local/bin", "/opt", "~/.local/bin", "/var/lib/flatpak/exports/bin"]  # until schema 6
 # the default of schema 9 only: /usr/lib made the scan far too slow
@@ -28,7 +31,7 @@ def config_path() -> Path:
 
 @dataclass
 class Settings:
-    schema: int = 10  # bump when a default changes meaning; see load()
+    schema: int = 11  # bump when a default changes meaning; see load()
     # --- when the AUR package scans run (manual scans are always possible) ---
     scan_on_start: bool = True
     startup_delay_minutes: int = 1  # wait this long after the app started (lets the desktop finish starting)
@@ -127,7 +130,10 @@ class Settings:
             s.pkg_change_delay_seconds = 20  # the old default
         if old < 10 and s.binary_scan_paths == LIB_DEFAULT_BINARY_PATHS:
             s.binary_scan_paths = list(DEFAULT_BINARY_PATHS)  # /usr/lib left the defaults again; own lists stay
-        s.schema = 10
+        # added once to every list, own ones too; removing it afterwards stays
+        if old < 11 and not {CODE_DIR, "/usr/lib", "/usr", "/"} & set(s.binary_scan_paths):
+            s.binary_scan_paths = [*s.binary_scan_paths, CODE_DIR]
+        s.schema = 11
         s.validate()
         return s
 
