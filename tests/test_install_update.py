@@ -44,7 +44,7 @@ class InstallUpdateTest(unittest.TestCase):
         self.pkg = self.t / "p.pkg.tar.zst"
         self.pkg.write_bytes(b"package content")
         self.sig = self._sign(self.pkg, self.key)
-        self._info("cachy-security-scanner 0.3.0-1", "cachy-security-scanner 0.2.0-1")
+        self._info("cachy-security-scanner 0.2.1-1", "cachy-security-scanner 0.2.0-1")
         patches = {"PACMAN": str(self.t / "pacman"), "VERCMP": str(self.t / "vercmp"), "WORK_ROOT": str(self.work),
                    "SSH_KEYGEN": shutil.which("ssh-keygen"), "PUBKEY": (self.t / "key.pub").read_text().strip()}
         for name, value in patches.items():
@@ -110,6 +110,19 @@ class InstallUpdateTest(unittest.TestCase):
         for version in ("0.2.0-1", "0.1.20-1"):
             self._info(f"cachy-security-scanner {version}", "cachy-security-scanner 0.2.0-1")
             self._refused("not newer")
+
+    def test_a_later_version_line_needs_the_stepping_release_first(self):
+        self._info("cachy-security-scanner 0.3.0-1", "cachy-security-scanner 0.2.0-1")
+        self._refused("install the newest 0.2 version first")
+        with mock.patch.object(iu, "MAX_LINE", (0, 3)):  # what the stepping release ships
+            self.assertEqual(iu.install(str(self.pkg), str(self.sig)), 0)
+
+    def test_which_versions_belong_to_an_allowed_line(self):
+        for line, version, expected in (((0, 2), "0.2.0", True), ((0, 2), "0.2.99-1", True), ((0, 2), "0.1.20", True),
+                                        ((0, 2), "0.3.0", False), ((0, 2), "1.0.0", False), ((0, 2), "0.20.0", False),
+                                        ((0, 3), "0.3.7", True), ((1, 0), "0.9.0", True), ((0, 2), "nonsense", False)):
+            with mock.patch.object(iu, "MAX_LINE", line):
+                self.assertEqual(iu.line_allowed(version), expected, (line, version))
 
     def test_links_pipes_and_oversized_files_are_refused(self):
         link = self.t / "link"

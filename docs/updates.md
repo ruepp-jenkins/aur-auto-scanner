@@ -43,6 +43,12 @@ cd /tmp && curl -LO https://github.com/ruepp-jenkins/cachyos-security-scanner/re
 
 This way skips the signature check of the app.
 
+## 🪜 Version lines
+
+A version updates only up to the line it knows, for example **0.2.x**: a 0.3 release that already exists is not offered
+yet. Before the project moves on, it publishes a last 0.2 release that allows 0.3. You install that one first, and the
+next check offers 0.3. So an update never skips the step that prepares it, however long you waited.
+
 ## 🧪 Pre-releases
 
 Pre-releases are test versions. Without the opt-in the app never offers them, and installations older than 0.2.0 cannot
@@ -70,7 +76,7 @@ sequenceDiagram
   environment variable or file in your home folder can take its place.
 - `install-update` checks **its own copy** and installs exactly that copy: the downloaded file cannot be swapped while
   you type your password. It refuses a missing or wrong signature, another package, and a version that is not newer
-  (no downgrades).
+  (no downgrades). It also refuses a version [beyond the allowed line](#-version-lines).
 - The public key is built into the app and the script. Without a valid signature nothing is installed.
 - **Limits:** this protects against a manipulated download. It cannot protect against software that already controls your
   user session (it could put any command in front of a password prompt). Whoever holds the release key can install as
@@ -89,7 +95,8 @@ the same way, **one last time**. After that the app says **New package needed**:
 - You may refuse: scanning continues, but **there are no further updates** until the package is installed.
 - The same step by hand: the command above.
 
-The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only carry the package.
+The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only carry the package. Versions before
+0.2.0 only look at the 20 newest releases: if you wait very long and they find nothing, install the package by hand.
 
 ## If an update does not install
 
@@ -98,6 +105,7 @@ The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only c
 | "Update failed: download failed" | network / GitHub reachable? |
 | "signature verification failed" / "NOT installed: the signature…" | do not retry blindly: report it in an issue. It can also mean the release is incomplete |
 | "NOT installed: version … is not newer" | that version (or a newer one) is installed already |
+| "NOT installed: version … is beyond …" | install the newest version of that line first ([Version lines](#-version-lines)) |
 | pacman cannot retrieve files | `sudo pacman -Syu`, then try again |
 | no terminal opens | the app shows the command to run by hand |
 | no second icon | look in the hidden-icons area of the tray; the menu entry is always there |

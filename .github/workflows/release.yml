@@ -54,6 +54,13 @@ jobs:
         with: { fetch-depth: 0 }  # the old updaters are taken from their tags
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
+      - name: Installations can get to this version (version lines)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          step=$(python scripts/check-release-line.py "$GITHUB_REF_NAME")
+          # the release that leads to a new line has to reach everybody: a pre-release only reaches those who opted in
+          [ -z "$step" ] || test "$(gh release view "$step" --json isPrerelease --jq .isPrerelease)" = false
       - name: Old installations can take this version over
         run: python scripts/check-old-updaters.py
       - name: Stamp version from the release tag

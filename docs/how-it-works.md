@@ -171,7 +171,7 @@ address, just as when you install with an AUR helper. A report reaches GitHub on
 
 | Asset | Protection |
 |---|---|
-| App updates | SSH signature (ed25519, namespace `cachy-security-scanner-package`) over the package, checked after the download and again by root on its own copy; only newer versions; public key embedded; HTTPS; GitHub hosts only, see [Updates](updates.md#-how-it-is-kept-safe) |
+| App updates | SSH signature (ed25519, namespace `cachy-security-scanner-package`) over the package, checked after the download and again by root on its own copy; only newer versions of an [allowed line](updates.md#-version-lines); public key embedded; HTTPS; GitHub hosts only, see [Updates](updates.md#-how-it-is-kept-safe) |
 | Community lists | own signature namespace per list; verified on download and on every load; unverified lists are ignored; they can only add a finding (blocklist) or hide a specific finding for an exact version (false positives) |
 | AUR packages fetched for scanning (opt-in) | not signature-verified; `makepkg` verifies the checksums of the PKGBUILD and runs it only inside a bubblewrap sandbox, see [the details and the risk](scanner-lifecycle.md#-packages-that-no-helper-cache-holds) |
 | Scanner checkouts | fetched over HTTPS with `git`; **not** signature-verified by this app (the upstream projects are trusted at the level of their GitHub repositories). A broken checkout is deleted and cloned again |

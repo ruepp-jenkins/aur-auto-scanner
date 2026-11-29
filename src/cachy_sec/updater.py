@@ -33,6 +33,7 @@ PACKAGE_ASSET = f"{PACKAGE_NAME}.pkg.tar.zst"
 SIGNATURE_ASSET = f"{PACKAGE_ASSET}.sshsig"  # not ".sig": pacman would take that for a PGP signature
 HELPER = f"{CODE_DIR}/install-update"
 SUDO, PACMAN = "/usr/bin/sudo", "/usr/bin/pacman"
+PAGE_SIZE, MAX_PAGES = 30, 20  # of the release list
 DB_LOCK = Path("/var/lib/pacman/db.lck")
 ALLOWED_HOST_SUFFIXES = ("github.com", "githubusercontent.com")
 MAX_DOWNLOAD = 20 * 1024 * 1024
@@ -119,22 +120,30 @@ def _complete(version: str, assets: dict[str, str]) -> bool:
 
 
 def latest_release(prereleases: bool = False) -> Release | None:
-    """Newest published release that carries the package and its signature. Pre-releases only on request (the setting
-    `update_prereleases`); drafts never."""
-    data = json.loads(_get(f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20", 2_000_000))
-    best: Release | None = None
-    for r in data if isinstance(data, list) else []:
-        if r.get("draft") or (r.get("prerelease") and not prereleases):
-            continue
-        v = str(r.get("tag_name", "")).lstrip("v")
-        pv = parse_version(v)
-        if pv is None:
-            continue
-        assets = {a["name"]: a["browser_download_url"] for a in r.get("assets", []) if "browser_download_url" in a}
-        if (PACKAGE_ASSET in assets and SIGNATURE_ASSET in assets
-                and (best is None or pv > (parse_version(best.version) or ()))):
-            best = Release(v, assets)
-    return best
+    """Newest published release that carries the package and its signature and belongs to a version line this version
+    may update to (install_update.MAX_LINE). Pre-releases only on request (the setting `update_prereleases`); drafts
+    never. Reads on through older pages: after many releases of a newer line, the one to take next is not on the first.
+    """
+    for page in range(1, MAX_PAGES + 1):
+        url = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page={PAGE_SIZE}&page={page}"
+        data = json.loads(_get(url, 4_000_000))
+        if not isinstance(data, list):
+            return None
+        best: Release | None = None
+        for r in data:
+            if r.get("draft") or (r.get("prerelease") and not prereleases):
+                continue
+            v = str(r.get("tag_name", "")).lstrip("v")
+            pv = parse_version(v)
+            if pv is None or not install_update.line_allowed(v):
+                continue
+            assets = {a["name"]: a["browser_download_url"] for a in r.get("assets", []) if "browser_download_url" in a}
+            if (PACKAGE_ASSET in assets and SIGNATURE_ASSET in assets
+                    and (best is None or pv > (parse_version(best.version) or ()))):
+                best = Release(v, assets)
+        if best is not None or len(data) < PAGE_SIZE:
+            return best
+    return None
 
 
 def installed_package_version() -> str | None:
@@ -231,9 +240,11 @@ def install_command(package: Path, signature: Path) -> list[str]:
     return [SUDO, HELPER, str(package), str(signature)]
 
 
-def manual_command() -> str:
-    """For doing it by hand (without the signature check of the app)."""
-    url = f"https://github.com/{GITHUB_REPO}/releases/latest/download/{PACKAGE_ASSET}"
+def manual_command(version: str = "") -> str:
+    """For doing it by hand (without the signature check of the app). With the offered version: "latest" could
+    already be of a later version line."""
+    release = f"download/v{version}" if version else "latest/download"
+    url = f"https://github.com/{GITHUB_REPO}/releases/{release}/{PACKAGE_ASSET}"
     return f"cd /tmp && curl -LO {url} && sudo pacman -U {PACKAGE_ASSET}"
 
 

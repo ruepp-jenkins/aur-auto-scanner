@@ -11,6 +11,7 @@ Standard library only and no imports from the app: the file is also run on its o
 while an older package without it is still installed. No settings of this script come from the environment or the arguments.
 """
 import os
+import re
 import shutil
 import signal
 import stat
@@ -22,6 +23,9 @@ import tempfile
 PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBFjDF4EBdmz4aD/d6wwcqsdw7oXU2KDGaVbDT4iFVjg cachy-sec release"
 NAMESPACE = "cachy-security-scanner-package"  # a signature of the lists or of other files is not accepted
 PKGNAME = "cachy-security-scanner"
+# The newest version line (major, minor) this version may update to; releases of later lines are ignored. To move on,
+# the last release of a line raises it: see "Version lines" in docs/maintainers.md before changing it.
+MAX_LINE = (0, 2)
 SSH_KEYGEN, PACMAN, VERCMP = "/usr/bin/ssh-keygen", "/usr/bin/pacman", "/usr/bin/vercmp"
 WORK_ROOT = "/run"
 MAX_PACKAGE, MAX_SIGNATURE = 50 * 1024 * 1024, 100 * 1024
@@ -72,6 +76,12 @@ def verify(package: str, signature: str, signers: str) -> None:
         raise Refused("the signature of the package is not valid")
 
 
+def line_allowed(version: str) -> bool:
+    """Whether `version` ("0.2.4", also with "-1") belongs to a line this version may update to."""
+    m = re.match(r"(\d+)\.(\d+)(?:[.-]|$)", version)
+    return bool(m) and (int(m.group(1)), int(m.group(2))) <= MAX_LINE
+
+
 def check(package: str) -> str:
     """Name and version of the (already verified) package; returns the version."""
     name, _, version = _output(PACMAN, "-Qp", package).partition(" ")
@@ -80,6 +90,9 @@ def check(package: str) -> str:
     installed = _output(PACMAN, "-Q", PKGNAME).partition(" ")[2]
     if _output(VERCMP, version, installed) != "1":
         raise Refused(f"version {version} is not newer than the installed {installed}")
+    if not line_allowed(version):
+        raise Refused(f"version {version} is beyond {MAX_LINE[0]}.{MAX_LINE[1]}.*: install the newest "
+                      f"{MAX_LINE[0]}.{MAX_LINE[1]} version first")
     return version
 
 

@@ -22,6 +22,29 @@
    - The [transition from versions before 0.2.0](updates.md#-coming-from-a-version-before-020) cannot be tested with a
      pre-release, because old installations do not see it: [rehearse that in a fork](rehearsal.md).
 
+## Version lines
+
+Every version has a limit built in, `MAX_LINE` in `src/cachy_sec/install_update.py`: the newest line (major, minor) it
+may update to. The app ignores releases beyond it and `install-update` refuses them. So no installation jumps over a
+line, and a change of the updater or of stored data can rely on where its users come from.
+
+| Installed | `MAX_LINE` | Is offered |
+|---|---|---|
+| 0.2.0 … 0.2.8 | `(0, 2)` | the newest 0.2.x, even when 0.3.x exists |
+| 0.2.9, the **stepping release** | `(0, 3)` | the newest 0.3.x |
+| 0.3.x | `(0, 3)` | the newest 0.3.x |
+
+**To move to a new line** (example 0.2 → 0.3):
+
+1. Finish what installations need before they may go to 0.3 in a new 0.2 release, and set `MAX_LINE = (0, 3)` in it.
+2. Test it (as a pre-release with a version number of its own), then publish it as a **normal** release. This is the
+   stepping release. Its updater is the one that leads to 0.3, so make sure it works.
+3. Publish `v0.3.0`; its code has `MAX_LINE = (0, 3)`. The workflow refuses to build it if the newest 0.2 release does
+   not allow 0.3 or is a pre-release (`scripts/check-release-line.py`).
+
+Never raise `MAX_LINE` "just in case", and keep the stepping release published: everybody who updates late passes
+through it. A `pacman -U` by hand is not limited.
+
 ## Community lists
 
 `lists/*.json` are validated, stamped with a `published` time and the `commit` (both shown by the app), signed (one signature namespace per list) and uploaded
@@ -45,8 +68,10 @@ Their updater downloads the archive and runs it on top of the old package ("brid
 format is a contract with that old code: those asset names, namespace `cachy-security-scanner`, only files below
 `cachy_sec/`, `__version__` equal to the tag. `scripts/check-old-updaters.py` (run by CI) installs the current code with
 the real updaters of old tags and starts it. For 0.3.0: remove `bridge.py`, the bridge branches, that script and the
-archive steps. Versions 0.0.4 and later then still find the last 0.2.x; 0.0.1 to 0.0.3 only look at the newest release
-and have to install by hand (say so in the release notes).
+archive steps. Versions 0.0.4 and later then still find the last 0.2.x, **but only while it is among the 20 newest releases** (the
+community-list release counts): their code reads no further. Publish a new 0.2.x now and then if old installations
+should keep finding one. 0.0.1 to 0.0.3 only look at the newest release. Everybody else has to install by hand (say so
+in the release notes).
 
 ## Development
 

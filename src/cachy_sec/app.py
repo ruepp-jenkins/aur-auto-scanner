@@ -465,7 +465,7 @@ class Tray(QObject):
                           text + "\n\nInstall it now? A terminal opens and asks for your password.",
                           QMessageBox.Yes | QMessageBox.No)
         box.setWindowIcon(QIcon(icons.path(icons.APP)))
-        box.setInformativeText(f"Or do it yourself in a terminal:\n{updater.manual_command()}")
+        box.setInformativeText(f"Or do it yourself in a terminal:\n{updater.manual_command(self.update_version)}")
         box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         box.setDefaultButton(QMessageBox.Yes)  # the password prompt is the real confirmation
 
@@ -502,7 +502,7 @@ class Tray(QObject):
 
     def _show_manual_command(self) -> None:
         box = QMessageBox(QMessageBox.Information, "No terminal found",
-                          f"Run this in a terminal to install the update:\n\n{updater.manual_command()}")
+                          f"Run this in a terminal to install the update:\n\n{updater.manual_command(self.update_version)}")
         box.setWindowIcon(QIcon(icons.path(icons.APP)))
         box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         box.setAttribute(Qt.WA_DeleteOnClose)

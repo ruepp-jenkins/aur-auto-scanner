@@ -1826,6 +1826,9 @@ class UpdaterTest(unittest.TestCase):
             return {"tag_name": tag, "draft": False, "prerelease": False, **kw,
                     "assets": [{"name": n, "browser_download_url": f"https://github.com/x/{n}"} for n in names]}
         full = [updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET]
+        every_line = mock.patch.object(updater.install_update, "MAX_LINE", (9, 9))  # lines have their own test
+        every_line.start()
+        self.addCleanup(every_line.stop)
         data = [rel("v0.9.0", [updater.PACKAGE_ASSET]),          # not signed
                 rel("v0.8.0", ["cachy-security-scanner-0.8.0.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"]),  # old format only
                 rel("v0.7.0", full, draft=True), rel("v0.6.0", full, prerelease=True),
@@ -1839,6 +1842,27 @@ class UpdaterTest(unittest.TestCase):
             self.assertEqual(updater.latest_release(prereleases=True).version, "0.6.0")  # drafts (0.7.0, 0.5.0) never
         with mock.patch.object(updater, "_get", return_value=b"[]"):
             self.assertIsNone(updater.latest_release())
+
+    def test_only_the_allowed_version_line_is_offered_even_on_a_later_page(self):
+        def rel(tag):
+            names = (updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET)
+            return {"tag_name": tag, "assets": [{"name": n, "browser_download_url": f"https://github.com/x/{n}"} for n in names]}
+        pages = [[rel(f"v0.3.{n}") for n in range(updater.PAGE_SIZE)],  # a whole page of the newer line
+                 [rel("v0.2.9"), rel("v0.2.8")]]
+
+        def get(url, limit=0):
+            page = int(url.rsplit("=", 1)[1])
+            return json.dumps(pages[page - 1] if page <= len(pages) else []).encode()
+
+        with mock.patch.object(updater, "_get", side_effect=get):
+            with mock.patch.object(updater.install_update, "MAX_LINE", (0, 2)):
+                self.assertEqual(updater.latest_release().version, "0.2.9")
+            with mock.patch.object(updater.install_update, "MAX_LINE", (0, 3)):  # the stepping release
+                self.assertEqual(updater.latest_release().version, f"0.3.{updater.PAGE_SIZE - 1}")
+
+    def test_the_manual_command_names_the_offered_version(self):
+        self.assertIn("/releases/download/v0.2.9/", updater.manual_command("0.2.9"))
+        self.assertIn("/releases/latest/download/", updater.manual_command())
 
     def test_download_keeps_only_a_correctly_signed_package(self):
         with mock.patch.object(updater, "__version__", "1.0.0"):
@@ -1938,6 +1962,31 @@ class ReleaseWorkflowTest(unittest.TestCase):
         archive_uploads = [ln.strip() for ln in text.splitlines() if "upload dist/cachy-security-scanner-*.tar.gz" in ln]
         self.assertEqual(len(archive_uploads), 1)
         self.assertTrue(archive_uploads[0].startswith("false/v0.2.*)"), archive_uploads)
+
+
+class ReleaseLineGuardTest(unittest.TestCase):
+    def setUp(self):
+        import importlib.util
+        path = Path(__file__).parent.parent / "scripts" / "check-release-line.py"
+        spec = importlib.util.spec_from_file_location("check_release_line", path)
+        self.guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.guard)
+
+    def test_a_new_line_needs_a_release_of_the_old_one_that_allows_it(self):
+        sources = {"v0.2.0": "MAX_LINE = (0, 2)\n", "v0.2.9": "MAX_LINE = (0, 3)\n", "v0.1.20": ""}
+        check = lambda tag, own, tags: self.guard.problem(tag, f"MAX_LINE = {own}\n", tags, sources.__getitem__)
+        self.assertEqual(check("v0.2.1", (0, 2), ["v0.1.20", "v0.2.0"]), ("", ""))
+        self.assertEqual(check("v0.3.0", (0, 3), ["v0.2.0", "v0.2.9", "lists"]), ("", "v0.2.9"))
+        why, step = check("v0.3.0", (0, 3), ["v0.1.20", "v0.2.0"])  # the stepping release was forgotten
+        self.assertIn("v0.2.0", why)
+        self.assertTrue(check("v0.3.0", (0, 2), ["v0.2.9"])[0])  # could not update within its own line
+        self.assertTrue(check("v0.3.0", (0, 3), [])[0])
+        self.assertTrue(check("v0.3.0-rc1", (0, 3), ["v0.2.9"])[0])
+
+    def test_the_guard_reads_the_real_constant(self):
+        from cachy_sec import install_update
+        source = Path(install_update.__file__).read_text()
+        self.assertEqual(self.guard.max_line(source), install_update.MAX_LINE)
 
 
 class BootstrapTest(unittest.TestCase):
