@@ -767,6 +767,25 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(other.exists() and (keep / "file").exists())
         self.assertEqual(reset.perform(), [])  # nothing there: nothing to complain about
 
+    def test_the_shown_commands_delete_the_same(self):
+        keep = self.t / "cfg" / "other.conf"
+        for folder in reset.folders():
+            folder.mkdir(parents=True)
+            (folder / "f").write_text("x")
+        keep.write_text("x")
+        locked = reset.folders()[2] / "locked"
+        locked.mkdir()
+        (locked / "f").write_text("x")
+        locked.chmod(0o500)
+        autostart.user_file().parent.mkdir(parents=True)
+        autostart.user_file().write_text("x")
+        script = reset.commands()
+        self.assertNotIn("systemctl", script)  # no timer of an earlier version here
+        subprocess.run(["sh", "-e", "-c", script], check=True)
+        self.assertFalse(any(f.exists() for f in reset.folders()))
+        self.assertFalse(autostart.user_file().exists())
+        self.assertTrue(keep.exists())
+
     def test_a_linked_folder_is_left_alone_and_named(self):
         target = self.t / "elsewhere"
         target.mkdir()

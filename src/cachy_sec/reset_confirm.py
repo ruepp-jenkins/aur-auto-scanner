@@ -5,7 +5,8 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from . import autostart, reset
 
@@ -29,13 +30,44 @@ def text() -> str:
             "installation, with the welcome tour.</p>")
 
 
+class ResetDialog(QDialog):
+    """Accepted only by the delete button. The commands are shown for doing it by hand instead."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(TITLE)
+        root = QVBoxLayout(self)
+        root.addWidget(self._label(text()))
+        root.addWidget(self._label("<b>Or do it yourself:</b> choose <i>Cancel</i>, quit the app and run these "
+                                   "commands in a terminal."))
+        self.commands = QPlainTextEdit(reset.commands())
+        self.commands.setReadOnly(True)
+        self.commands.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.commands.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        lines = self.commands.toPlainText().count("\n") + 2  # all commands and the scroll bar without scrolling
+        self.commands.setFixedHeight(self.commands.fontMetrics().lineSpacing() * lines + 16)
+        root.addWidget(self.commands)
+        root.addStretch()  # spare height goes below, not between the texts
+        bb = QDialogButtonBox()
+        self.copy_button: QPushButton = bb.addButton("Copy commands", QDialogButtonBox.ActionRole)
+        self.delete_button: QPushButton = bb.addButton("Delete everything and quit", QDialogButtonBox.DestructiveRole)
+        cancel = bb.addButton(QDialogButtonBox.Cancel)
+        for button in (self.copy_button, self.delete_button):
+            button.setAutoDefault(False)
+        cancel.setDefault(True)  # Enter must not delete
+        self.copy_button.clicked.connect(lambda _=False: QGuiApplication.clipboard().setText(reset.commands()))
+        self.delete_button.clicked.connect(lambda _=False: self.accept())
+        bb.rejected.connect(self.reject)
+        root.addWidget(bb)
+        self.resize(620, self.sizeHint().height())
+
+    @staticmethod
+    def _label(html: str) -> QLabel:
+        label = QLabel(html)
+        label.setTextFormat(Qt.RichText)
+        label.setWordWrap(True)
+        return label
+
+
 def confirm(parent: QWidget) -> bool:
-    box = QMessageBox(parent)
-    box.setWindowTitle(TITLE)
-    box.setIcon(QMessageBox.Warning)
-    box.setTextFormat(Qt.RichText)
-    box.setText(text())
-    delete = box.addButton("Delete everything and quit", QMessageBox.DestructiveRole)
-    box.setDefaultButton(box.addButton(QMessageBox.Cancel))
-    box.exec()
-    return box.clickedButton() is delete
+    return ResetDialog(parent).exec() == QDialog.Accepted

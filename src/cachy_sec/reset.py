@@ -7,6 +7,7 @@ code is removed from under a running window (a downloaded update lives in one of
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 from pathlib import Path
 
@@ -22,6 +23,24 @@ def folders() -> list[Path]:
 
 def _old_timer_files() -> list[Path]:
     return [clamd_schedule.unit_dir() / f"{clamd_schedule.UNIT}.{ext}" for ext in ("service", "timer")]
+
+
+def commands() -> str:
+    """The same deletion as shell commands, for users who rather do it themselves. Keep in step with perform()."""
+    config, data, cache = (shlex.quote(str(f)) for f in folders())
+    lines = ["# Quit the app first (tray -> Quit), otherwise it writes its files again."]
+    timer = [f for f in _old_timer_files() if f.exists()]
+    if timer:
+        lines += [f"systemctl --user disable --now {clamd_schedule.UNIT}.timer",
+                  "rm -f -- " + " ".join(shlex.quote(str(f)) for f in timer),
+                  "systemctl --user daemon-reload"]
+    lines += [f"rm -f -- {shlex.quote(str(autostart.user_file()))}",
+              "# unpacked sources can contain read-only folders",
+              f"chmod -R u+rwX -- {cache} 2>/dev/null",
+              f"rm -rf -- {config}",
+              f"rm -rf -- {data}",
+              f"rm -rf -- {cache}"]
+    return "\n".join(lines) + "\n"
 
 
 def _remove_tree(folder: Path) -> None:

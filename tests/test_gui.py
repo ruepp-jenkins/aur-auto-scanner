@@ -193,6 +193,19 @@ class GuiTest(unittest.TestCase):
         self.assertIn("Start the app again", appmod.notify.notify.call_args[0][1])
         self.assertIn("Start it again yourself", reset_confirm.text())
 
+    def test_reset_dialog_offers_the_commands_and_deletes_only_on_its_button(self):
+        from PySide6.QtGui import QGuiApplication
+        from cachy_sec import reset, reset_confirm
+        d = self._track(reset_confirm.ResetDialog())
+        self.assertTrue(d.commands.isReadOnly())
+        self.assertIn("rm -rf -- ", d.commands.toPlainText())
+        d.copy_button.click()
+        self.assertEqual(QGuiApplication.clipboard().text(), reset.commands())
+        self.assertEqual(d.result(), 0)  # copying neither closes nor deletes
+        self.assertFalse(d.delete_button.isDefault() or d.delete_button.autoDefault())
+        d.delete_button.click()
+        self.assertEqual(d.result(), 1)
+
     def _tray(self, tour: bool = False):
         if not tour:  # most tests are about an installation whose welcome tour is long done
             s = st.Settings.load()
