@@ -8,7 +8,7 @@ swapped between the check and the installation. Refused: a file that is not sign
 another package, a version that is not newer than the installed one. pacman then asks for its usual confirmation.
 
 Standard library only and no imports from the app: the file is also run on its own (`python -I -c <this source>`)
-while an older package without it is still installed. No settings come from the environment or the arguments.
+while an older package without it is still installed. No settings of this script come from the environment or the arguments.
 """
 import os
 import shutil
@@ -26,6 +26,9 @@ SSH_KEYGEN, PACMAN, VERCMP = "/usr/bin/ssh-keygen", "/usr/bin/pacman", "/usr/bin
 WORK_ROOT = "/run"
 MAX_PACKAGE, MAX_SIGNATURE = 50 * 1024 * 1024, 100 * 1024
 ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8"}
+# also given to pacman -U, which may have to download new dependencies; only what sudo itself let through
+PACMAN_KEEPS = ("TERM", "http_proxy", "https_proxy", "ftp_proxy", "no_proxy",
+                "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY")
 
 
 class Refused(Exception):
@@ -85,7 +88,7 @@ def _pacman(package: str) -> int:
     # transaction; pacman reacts to these signals itself. (A Python handler, unlike SIG_IGN, is not inherited.)
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: None)
-    env = dict(ENV, **({"TERM": os.environ["TERM"]} if "TERM" in os.environ else {}))
+    env = dict(ENV, **{name: os.environ[name] for name in PACMAN_KEEPS if name in os.environ})
     return subprocess.run([PACMAN, "-U", "--", package], env=env, cwd="/").returncode
 
 
