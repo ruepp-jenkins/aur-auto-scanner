@@ -283,6 +283,8 @@ class GuiTest(unittest.TestCase):
         d = self._track(tour_dialog.TourDialog(st.Settings(), scans_wait=True))
         d.show()
         self.assertFalse(d.close_btn.isVisible())
+        self.qapp.processEvents()
+        self.assertGreater(d.next_btn.x() - d.skip_btn.geometry().right(), 200)  # not next to each other
         for _ in range(d.stack.count()):
             d.next_btn.click()
         self.assertTrue(d.close_btn.isVisible() and d.settings_btn.isVisible())
