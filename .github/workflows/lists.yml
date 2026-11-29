@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Validate lists
-        run: PYTHONPATH=src python -m cachy_sec.signedlist validate lists/*.json
+        run: PYTHONPATH=src python -m aur_auto_scanner.signedlist validate lists/*.json
       - name: Stamp publication time
         run: |
           mkdir dist
@@ -35,7 +35,7 @@ jobs:
         run: |
           umask 077
           printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key"
-          # one signature namespace per list (must match src/cachy_sec/fplist.py and blocklist.py)
+          # one signature namespace per list (must match src/aur_auto_scanner/fplist.py and blocklist.py)
           ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner-fplist dist/false-positives_aur-scan.json
           ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner-blocklist dist/blocklist_aur.json
           rm -f "$RUNNER_TEMP/key"

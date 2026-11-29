@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Notifying AUR Auto Scanner of package changes...
+When = PostTransaction
+Exec = /usr/bin/touch /var/lib/aur-auto-scanner/trigger

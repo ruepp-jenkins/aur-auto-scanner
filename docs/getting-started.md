@@ -4,21 +4,21 @@
 
 ## Install
 
-1. Open the [Releases page](https://github.com/ruepp-jenkins/cachyos-security-scanner/releases) and pick the newest release.
-2. Under **Assets** download `cachy-security-scanner.pkg.tar.zst`.
+1. Open the [Releases page](https://github.com/ruepp-jenkins/aur-auto-scanner/releases) and pick the newest release.
+2. Under **Assets** download `aur-auto-scanner.pkg.tar.zst`.
 3. Install it from the download folder:
 
    ```bash
-   sudo pacman -U cachy-security-scanner.pkg.tar.zst
+   sudo pacman -U aur-auto-scanner.pkg.tar.zst
    ```
 
    pacman installs the dependencies (`python`, `pyside6`, `git`, `openssh`, `libnotify`, `bubblewrap`, `rust`, …) on its own.
-4. Start **CachyOS Security Scanner** from the application menu. From the next login on it starts by itself
+4. Start **AUR Auto Scanner** from the application menu. From the next login on it starts by itself
    (see [autostart](settings.md#general)).
 
 > 💡 No `.pkg.tar.zst` in a release? Download the `PKGBUILD` of that release into an empty folder and run `makepkg -si`.
 
-**Remove it again:** `sudo pacman -Rns cachy-security-scanner`
+**Remove it again:** `sudo pacman -Rns aur-auto-scanner`
 (your settings and history stay in your home folder, see [where data is stored](how-it-works.md#-files-the-app-writes)).
 
 ## 🧭 The welcome tour
@@ -26,7 +26,7 @@
 At the first start a window with six short steps opens:
 
 1. **Welcome** – the independent projects that do the scanning, with links, and the warning that you use the app at
-   your own risk ([MIT License](https://github.com/ruepp-jenkins/cachyos-security-scanner/blob/master/LICENSE), no
+   your own risk ([MIT License](https://github.com/ruepp-jenkins/aur-auto-scanner/blob/master/LICENSE), no
    warranty, no liability).
 2. **What this app does** – it runs scans and notifies; it does not change your system on its own. The one thing it
    checks itself is the project's own blocklist, meant for emergencies.

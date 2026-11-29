@@ -13,7 +13,7 @@ import tempfile
 import threading
 import traceback
 
-CODE_DIR = "/usr/lib/cachy-security-scanner"
+CODE_DIR = "/usr/lib/aur-auto-scanner"
 
 home = tempfile.mkdtemp()
 os.environ.update(HOME=home, XDG_CONFIG_HOME=f"{home}/config", XDG_DATA_HOME=f"{home}/data",
@@ -33,20 +33,20 @@ def record(kind, value, tb) -> None:
 sys.excepthook = record
 threading.excepthook = lambda args: record(args.exc_type, args.exc_value, args.exc_traceback)
 
-import cachy_sec  # noqa: E402
+import aur_auto_scanner  # noqa: E402
 
-for module in pkgutil.walk_packages(cachy_sec.__path__, "cachy_sec."):
-    if module.name != "cachy_sec.__main__":
+for module in pkgutil.walk_packages(aur_auto_scanner.__path__, "aur_auto_scanner."):
+    if module.name != "aur_auto_scanner.__main__":
         importlib.import_module(module.name)
 
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from cachy_sec import app, updater  # noqa: E402
+from aur_auto_scanner import app, updater  # noqa: E402
 
-assert cachy_sec.__file__.startswith(CODE_DIR), cachy_sec.__file__
+assert aur_auto_scanner.__file__.startswith(CODE_DIR), aur_auto_scanner.__file__
 assert updater.mode() == "package", updater.mode()
-assert updater.installed_package_version() == cachy_sec.__version__, updater.installed_package_version()
+assert updater.installed_package_version() == aur_auto_scanner.__version__, updater.installed_package_version()
 
 qt = QApplication([])
 qt.setQuitOnLastWindowClosed(False)

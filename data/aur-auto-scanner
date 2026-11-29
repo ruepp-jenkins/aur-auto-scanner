@@ -1,0 +1,9 @@
+#!/usr/bin/python -I
+# Launcher of the installed package. -I: only the system's Python modules and the app's own folder.
+import sys
+
+sys.path.insert(0, "/usr/lib/aur-auto-scanner")
+
+from aur_auto_scanner.bootstrap import main  # noqa: E402
+
+sys.exit(main())

@@ -13,12 +13,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cachy_sec import engine, scheduler, updater  # noqa: E402
-from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, reset, signedlist, terminal, update_cli  # noqa: E402
-from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
-from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
-from cachy_sec.settings import Settings  # noqa: E402
+from aur_auto_scanner import engine, scheduler, updater  # noqa: E402
+from aur_auto_scanner.scanners import aur_malware_check as amc  # noqa: E402
+from aur_auto_scanner import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, migrate, reset, signedlist, singleton, terminal, update_cli  # noqa: E402
+from aur_auto_scanner.scanners.aur_scan import AurScan  # noqa: E402
+from aur_auto_scanner.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
+from aur_auto_scanner.settings import Settings  # noqa: E402
 
 
 class SettingsTest(unittest.TestCase):
@@ -66,7 +66,7 @@ class SchedulerTest(unittest.TestCase):
 
     def test_opt_left_the_default_binary_paths(self):
         import json, tempfile
-        from cachy_sec import settings as st
+        from aur_auto_scanner import settings as st
         self.assertNotIn("/opt", Settings().binary_scan_paths)
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "s.json"
@@ -80,7 +80,7 @@ class SchedulerTest(unittest.TestCase):
             p.write_text(json.dumps({"schema": 9, "binary_scan_paths": ["/usr/lib", "/srv"]}))
             self.assertEqual(Settings.load(p).binary_scan_paths, ["/usr/lib", "/srv"])  # a list the user made stays
             # the scanner's own files: in the defaults, added once to saved lists, and gone again if removed
-            self.assertIn("/usr/lib/cachy-security-scanner", Settings().binary_scan_paths)
+            self.assertIn("/usr/lib/aur-auto-scanner", Settings().binary_scan_paths)
             p.write_text(json.dumps({"schema": 10, "binary_scan_paths": ["/usr/bin"]}))
             self.assertEqual(Settings.load(p).binary_scan_paths, ["/usr/bin", bootstrap.CODE_DIR])
             for kept in (["/usr/bin", bootstrap.CODE_DIR], ["/usr"]):  # there already, or covered
@@ -138,7 +138,7 @@ class SchedulerTest(unittest.TestCase):
             self.assertTrue(Settings.load(p).scan_periodic)
 
     def test_gaming_skip_only_for_automatic(self):
-        with mock.patch("cachy_sec.gaming.gaming_active", return_value=True):
+        with mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=True):
             self.assertEqual(engine.skip_reason(Settings(), manual=False), "gaming mode active")
             self.assertIsNone(engine.skip_reason(Settings(), manual=True))
             self.assertIsNone(engine.skip_reason(Settings(skip_in_gaming_mode=False), manual=False))
@@ -164,7 +164,7 @@ class AdapterTest(unittest.TestCase):
             self.assertFalse(sc.scan().ok)
 
     def test_aur_scan_parses_one_finding_per_package_without_summary_noise(self):
-        from cachy_sec.scanners.aur_scan import parse_output
+        from aur_auto_scanner.scanners.aur_scan import parse_output
         f = parse_output('AUR Security Scanner | System Audit\n============================================================\n\nGetting installed AUR packages...\nFound 10 AUR packages installed\n\nIOC name check: no installed package matches a known-malicious name indicator.\n\nScanning: chkrootkit OK\nScanning: heidisql ISSUES: 1 critical \n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/heidisql/PKGBUILD\nScanning: multitail OK\nScanning: remote-desktop-manager ISSUES: 10 critical \n    SCAN-001 Package file could not be analyzed: rdm-1.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    SCAN-001 Package file could not be analyzed: rdm-2.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-2.pkg.tar.zst\n    CRYPTO-003 Monero/Bitcoin wallet address (source sidecar) - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/rdm/PKGBUILD\n\n============================================================\nSystem Scan Summary\n\n  Total: 5 packages scanned\n  Issues: 2 packages with issues\n  Severity: 11 critical, 0 high severity findings\n\n  Skipped: 5 packages not found in cache (use --rescan to fetch from AUR):\n    - synergy\n', "aur-scan")
         self.assertEqual([x.package for x in f], ["heidisql", "remote-desktop-manager"])
         self.assertNotIn("Severity", " ".join(x.title for x in f))
@@ -174,8 +174,8 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(parse_output("Scanning: a OK\nScanning: b OK\n", "x"), [])
 
     def test_findings_carry_files_and_opener_finds_dirs(self):
-        from cachy_sec import opener
-        from cachy_sec.scanners.aur_scan import parse_output
+        from aur_auto_scanner import opener
+        from aur_auto_scanner.scanners.aur_scan import parse_output
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "PKGBUILD").write_text("x")
             out = f"Scanning: demo ISSUES: 1 critical\n    DEEP-001 Decode-and-execute flow - {d}/PKGBUILD\n"
@@ -193,7 +193,7 @@ class AdapterTest(unittest.TestCase):
             self.assertIsNone(opener.build_command(Path(d) / "missing"))
 
     def test_directory_of_finds_the_folder_of_the_first_existing_file(self):
-        from cachy_sec import opener
+        from aur_auto_scanner import opener
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "PKGBUILD").write_text("x")
             self.assertEqual(opener.directory_of(["/nope/PKGBUILD", f"{d}/PKGBUILD"]), Path(d))
@@ -201,7 +201,7 @@ class AdapterTest(unittest.TestCase):
             self.assertIsNone(opener.directory_of([]))
 
     def test_aur_scan_ignore_list(self):
-        from cachy_sec.scanners.aur_scan import parse_output
+        from aur_auto_scanner.scanners.aur_scan import parse_output
         sample = "Scanning: heidisql ISSUES: 1 critical\n    DEEP-001 Decode - /p/PKGBUILD\nScanning: rdm ISSUES: 2 critical\n    SCAN-001 Package file could not be analyzed: a.zst - /p/a.zst\n    CRYPTO-003 Wallet - /p/a.zst\n"
         self.assertEqual([f.package for f in parse_output(sample, "x", {"SCAN-001"})], ["heidisql", "rdm"])
         rdm = parse_output(sample, "x", {"SCAN-001"})[1]
@@ -210,7 +210,7 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual([f.package for f in parse_output(sample, "x", {"heidisql"})], ["rdm"])
         self.assertEqual([f.package for f in parse_output(sample, "x", {"rdm:CRYPTO-003", "SCAN-001"})], ["heidisql"])
         only_ignored = "Scanning: rdm ISSUES: 1 critical\n    SCAN-001 Package file could not be analyzed: a.zst - /p/a.zst\n"
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, only_ignored)), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, only_ignored)), \
              mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"):
             self.assertEqual(AurScan(["SCAN-001"]).scan().status, CLEAN)  # nothing left to report
             self.assertEqual(AurScan([]).scan().status, WARNING)
@@ -219,21 +219,21 @@ class AdapterTest(unittest.TestCase):
         p = mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan")
         p.start()
         self.addCleanup(p.stop)
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, "unexpected output format")):
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, "unexpected output format")):
             r = AurScan().scan()
             self.assertEqual(r.status, WARNING)
             self.assertEqual(len(r.findings), 1)  # unparseable output still must not be lost
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, 'AUR Security Scanner | System Audit\n============================================================\n\nGetting installed AUR packages...\nFound 10 AUR packages installed\n\nIOC name check: no installed package matches a known-malicious name indicator.\n\nScanning: chkrootkit OK\nScanning: heidisql ISSUES: 1 critical \n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/heidisql/PKGBUILD\nScanning: multitail OK\nScanning: remote-desktop-manager ISSUES: 10 critical \n    SCAN-001 Package file could not be analyzed: rdm-1.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    SCAN-001 Package file could not be analyzed: rdm-2.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-2.pkg.tar.zst\n    CRYPTO-003 Monero/Bitcoin wallet address (source sidecar) - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/rdm/PKGBUILD\n\n============================================================\nSystem Scan Summary\n\n  Total: 5 packages scanned\n  Issues: 2 packages with issues\n  Severity: 11 critical, 0 high severity findings\n\n  Skipped: 5 packages not found in cache (use --rescan to fetch from AUR):\n    - synergy\n')):
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, 'AUR Security Scanner | System Audit\n============================================================\n\nGetting installed AUR packages...\nFound 10 AUR packages installed\n\nIOC name check: no installed package matches a known-malicious name indicator.\n\nScanning: chkrootkit OK\nScanning: heidisql ISSUES: 1 critical \n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/heidisql/PKGBUILD\nScanning: multitail OK\nScanning: remote-desktop-manager ISSUES: 10 critical \n    SCAN-001 Package file could not be analyzed: rdm-1.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    SCAN-001 Package file could not be analyzed: rdm-2.pkg.tar.zst - /home/u/.cache/yay/rdm/rdm-2.pkg.tar.zst\n    CRYPTO-003 Monero/Bitcoin wallet address (source sidecar) - /home/u/.cache/yay/rdm/rdm-1.pkg.tar.zst\n    DEEP-001 Decode-and-execute flow - /home/u/.cache/yay/rdm/PKGBUILD\n\n============================================================\nSystem Scan Summary\n\n  Total: 5 packages scanned\n  Issues: 2 packages with issues\n  Severity: 11 critical, 0 high severity findings\n\n  Skipped: 5 packages not found in cache (use --rescan to fetch from AUR):\n    - synergy\n')):
             r = AurScan().scan()
             self.assertEqual(len(r.findings), 2)
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(127, "nope")):
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(127, "nope")):
             self.assertFalse(AurScan().scan().ok)
 
     def _scan(self, out, code=1, **settings):
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(code, out)), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(code, out)), \
                 mock.patch.object(AurScan, "_binary", return_value="aur-scan"), \
-                mock.patch("cachy_sec.ignores.installed_versions", return_value={}), \
-                mock.patch("cachy_sec.ignores.load", return_value=[]):
+                mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={}), \
+                mock.patch("aur_auto_scanner.ignores.load", return_value=[]):
             return AurScan(settings=Settings(**settings)).scan()
 
     def test_aur_scan_high_findings_without_detail_lines_are_not_clean(self):
@@ -263,10 +263,10 @@ class AdapterTest(unittest.TestCase):
 
             def scan(**settings):
                 with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}), \
-                        mock.patch("cachy_sec.scanners.aur_scan.run", side_effect=fake_run), \
+                        mock.patch("aur_auto_scanner.scanners.aur_scan.run", side_effect=fake_run), \
                         mock.patch.object(AurScan, "_binary", return_value="aur-scan"), \
-                        mock.patch("cachy_sec.ignores.installed_versions", return_value={}), \
-                        mock.patch("cachy_sec.ignores.load", return_value=[]):
+                        mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={}), \
+                        mock.patch("aur_auto_scanner.ignores.load", return_value=[]):
                     return AurScan(settings=Settings(**settings)).scan()
 
             r = scan()
@@ -311,7 +311,7 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual((r.status, len(r.findings)), ("warning", 1))
 
     def test_ensure_release_stays_on_the_newest_stable_tag(self):
-        from cachy_sec import vendor
+        from aur_auto_scanner import vendor
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
             up = Path(tmp) / "up"
             def git(*a):
@@ -338,7 +338,7 @@ class AdapterTest(unittest.TestCase):
             self.assertEqual(vendor.ensure_release((Path(tmp) / "gone").as_uri(), d)[0], True)  # offline: keep it
 
     def test_offline_update_keeps_the_checkout(self):
-        from cachy_sec import vendor
+        from aur_auto_scanner import vendor
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
             d = vendor.vendor_root() / "demo"
             up = Path(tmp) / "up"
@@ -353,7 +353,7 @@ class AdapterTest(unittest.TestCase):
             self.assertTrue((d / ".git").is_dir())
 
     def test_update_log_reaches_the_history(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
 
         class Fake(Scanner):
             name = "fake"
@@ -384,9 +384,9 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(sc.update_lines(), ["campaign definitions: refreshed from upstream", "  = aur-infected (unchanged)"])
 
     def test_aur_scan_keeps_the_old_build_and_retries_when_a_build_fails(self):
-        from cachy_sec import vendor
+        from aur_auto_scanner import vendor
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp}), \
-                mock.patch("cachy_sec.scanners.aur_scan.which", side_effect=lambda n: None if n == "aur-scan" else n), \
+                mock.patch("aur_auto_scanner.scanners.aur_scan.which", side_effect=lambda n: None if n == "aur-scan" else n), \
                 mock.patch.object(vendor, "ensure_release", return_value=(True, "v2.0.0")), \
                 mock.patch.object(vendor, "head", return_value="new"), mock.patch.object(vendor, "version", return_value="new"), \
                 mock.patch.object(AurScan, "_build", return_value=(False, "error: boom")) as build:
@@ -413,13 +413,13 @@ class AdapterTest(unittest.TestCase):
 
     def test_amc_python_version_check(self):
         sc = amc.AurMalwareCheck()
-        with mock.patch("cachy_sec.scanners.aur_malware_check.which", side_effect=lambda n: "/usr/bin/python3" if n == "python3" else None), \
-             mock.patch("cachy_sec.scanners.aur_malware_check.run", return_value=(0, "3 12\n")):
+        with mock.patch("aur_auto_scanner.scanners.aur_malware_check.which", side_effect=lambda n: "/usr/bin/python3" if n == "python3" else None), \
+             mock.patch("aur_auto_scanner.scanners.aur_malware_check.run", return_value=(0, "3 12\n")):
             self.assertIsNone(amc._python())
             self.assertFalse(sc.available())
             self.assertIn("Python 3.14+", sc.unavailable_reason())
-        with mock.patch("cachy_sec.scanners.aur_malware_check.which", side_effect=lambda n: "/usr/bin/python3" if n in ("python3", "git") else None), \
-             mock.patch("cachy_sec.scanners.aur_malware_check.run", return_value=(0, "3 14\n")):
+        with mock.patch("aur_auto_scanner.scanners.aur_malware_check.which", side_effect=lambda n: "/usr/bin/python3" if n in ("python3", "git") else None), \
+             mock.patch("aur_auto_scanner.scanners.aur_malware_check.run", return_value=(0, "3 14\n")):
             self.assertEqual(amc._python(), "/usr/bin/python3")
             self.assertTrue(sc.available())
 
@@ -440,7 +440,7 @@ class ReportTest(unittest.TestCase):
             def update(self): pass
             def scan(self): return ScanResult("fine", CLEAN)
         with mock.patch.object(engine, "enabled_scanners", return_value=[Gone(), Fine()]), \
-             mock.patch("cachy_sec.gaming.gaming_active", return_value=False):
+             mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=False):
             r = engine.run_scan(Settings(update_sources_before_scan=False), manual=True)
         self.assertEqual([x.backend for x in r.results], ["gone", "fine"])
         self.assertEqual(r.results[0].status, "error")
@@ -453,14 +453,14 @@ class ReportTest(unittest.TestCase):
             def update(self): raise RuntimeError
             def scan(self): raise RuntimeError("x")
         with mock.patch.object(engine, "enabled_scanners", return_value=[Boom()]), \
-             mock.patch("cachy_sec.gaming.gaming_active", return_value=False):
+             mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=False):
             r = engine.run_scan(Settings(), manual=True)
         self.assertEqual(r.results[0].status, "error")
 
 
 class MergeFindingsTest(unittest.TestCase):
     def _finding(self, title, detail=""):
-        from cachy_sec.scanners.base import Finding
+        from aur_auto_scanner.scanners.base import Finding
         return Finding(WARNING, title, "aur_scan", package="a", detail=detail)
 
     def test_a_failed_or_skipped_scan_keeps_the_earlier_findings(self):
@@ -481,13 +481,13 @@ class MergeFindingsTest(unittest.TestCase):
 
 class AboutTest(unittest.TestCase):
     def test_clamav_version_line_is_split_into_engine_and_signatures(self):
-        from cachy_sec import about
+        from aur_auto_scanner import about
         rows = dict(about.parse_clamav_version("ClamAV 1.5.1/27800/Wed Nov 25 09:00:00 2026"))
         self.assertEqual(rows, {"Engine": "ClamAV 1.5.1", "Signatures": "version 27800 of Wed Nov 25 09:00:00 2026"})
         self.assertIn("unknown", dict(about.parse_clamav_version("ClamAV 1.5.1"))["Signatures"])
 
     def test_about_works_without_any_scanner_and_never_downloads_or_builds(self):
-        from cachy_sec import about
+        from aur_auto_scanner import about
         calls = []
         with tempfile.TemporaryDirectory() as t, \
                 mock.patch.dict(os.environ, {"XDG_DATA_HOME": t, "XDG_CACHE_HOME": t, "PATH": t}), \
@@ -508,10 +508,10 @@ class AboutTest(unittest.TestCase):
 
 class AboutPathsTest(unittest.TestCase):
     def test_paths_and_definition_files_of_the_aur_scanners(self):
-        from cachy_sec import about
+        from aur_auto_scanner import about
         with tempfile.TemporaryDirectory() as t, \
                 mock.patch.dict(os.environ, {"HOME": t, "XDG_DATA_HOME": t + "/.local/share"}):
-            checkout = Path(t) / ".local/share/cachy-security-scanner/vendor/aur-malware-check"
+            checkout = Path(t) / ".local/share/aur-auto-scanner/vendor/aur-malware-check"
             (checkout / "data/campaigns/demo").mkdir(parents=True)
             for name in ("campaigns.json", "campaigns/demo/packages.txt", "campaigns/demo/SOURCES.md"):
                 (checkout / "data" / name).write_text("a\n")
@@ -525,7 +525,7 @@ class AboutPathsTest(unittest.TestCase):
                     mock.patch.object(about, "run", return_value=(0, "aur-scan 3.0.0\n")):
                 amc_rows = dict(about._aur_malware_check())
                 scan_rows = dict(about._aur_scan())
-        self.assertEqual(amc_rows["Path"], "~/.local/share/cachy-security-scanner/vendor/aur-malware-check")
+        self.assertEqual(amc_rows["Path"], "~/.local/share/aur-auto-scanner/vendor/aur-malware-check")
         self.assertIn("campaigns.json", amc_rows)
         self.assertTrue(amc_rows["campaigns/demo/packages.txt"].startswith("file of "))
         self.assertNotIn("campaigns/demo/SOURCES.md", amc_rows)
@@ -547,14 +547,14 @@ class ReleaseStampTest(unittest.TestCase):
     def test_set_version_stamps_version_and_commit(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / "src" / "cachy_sec").mkdir(parents=True)
+            (Path(t) / "src" / "aur_auto_scanner").mkdir(parents=True)
             (Path(t) / "scripts").mkdir()
-            for name in ("scripts/set-version.sh", "src/cachy_sec/__init__.py", "pyproject.toml"):
+            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml"):
                 shutil.copy(root / name, Path(t) / name)
             sha = "0123456789abcdef0123456789abcdef01234567"
             subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True,
                            env=dict(os.environ, GITHUB_SHA=sha))
-            text = (Path(t) / "src" / "cachy_sec" / "__init__.py").read_text()
+            text = (Path(t) / "src" / "aur_auto_scanner" / "__init__.py").read_text()
             self.assertIn('__version__ = "1.2.3"', text)
             self.assertIn(f'__commit__ = "{sha}"', text)
 
@@ -677,10 +677,10 @@ class FetchMissingTest(unittest.TestCase):
             return (0, report) if "scan" in cmd else (0, system)
 
         def scan(ignore=(), **settings):
-            with mock.patch("cachy_sec.scanners.aur_scan.run", side_effect=fake_run), \
+            with mock.patch("aur_auto_scanner.scanners.aur_scan.run", side_effect=fake_run), \
                     mock.patch.object(AurScan, "_binary", return_value="aur-scan"), \
-                    mock.patch("cachy_sec.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
-                    mock.patch("cachy_sec.ignores.load", return_value=[]):
+                    mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
+                    mock.patch("aur_auto_scanner.ignores.load", return_value=[]):
                 return AurScan(list(ignore), settings=Settings(**settings)).scan()
 
         off = scan()
@@ -695,19 +695,19 @@ class FetchMissingTest(unittest.TestCase):
         self.assertEqual((accepted.status, len(self.unpacked)), ("clean", 1))
         self.assertIn("fetched and unpacked", accepted.notes[0])
         scanner = AurScan(["X-1", "Y-1"], settings=Settings(aur_scan_fetch_missing=True))
-        with mock.patch("cachy_sec.scanners.aur_scan.run", side_effect=fake_run), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", side_effect=fake_run), \
                 mock.patch.object(AurScan, "_binary", return_value="aur-scan"), \
-                mock.patch("cachy_sec.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
-                mock.patch("cachy_sec.ignores.load", return_value=[]):
+                mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
+                mock.patch("aur_auto_scanner.ignores.load", return_value=[]):
             scanner.scan()
         self.assertTrue(any(line.startswith("missing package demo: ") for line in scanner.update_lines()))
 
     def test_rescan_findings_are_not_hidden_by_rules_for_another_version(self):
         out = "Fetching: demo ISSUES: 1 critical \n    X-1 Bad - /tmp/x/PKGBUILD\n"
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, out)), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, out)), \
                 mock.patch.object(AurScan, "_binary", return_value="aur-scan"), \
-                mock.patch("cachy_sec.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
-                mock.patch("cachy_sec.ignores.matcher", side_effect=lambda v: lambda pkg, rule: pkg in v):
+                mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"demo": "1.0-1"}), \
+                mock.patch("aur_auto_scanner.ignores.matcher", side_effect=lambda v: lambda pkg, rule: pkg in v):
             r = AurScan(settings=Settings(aur_scan_rescan=True)).scan()
         self.assertEqual([(f.package, f.version) for f in r.findings], [("demo", "")])
 
@@ -728,11 +728,11 @@ class GamingTest(unittest.TestCase):
         proc = self._proc("bash", "gamemoded")
         for code, out, expected in ((0, "gamemode is inactive\n", False), (0, "gamemode is active\n", True),
                                     (1, "failed\n", False)):
-            with mock.patch("cachy_sec.gaming.run", return_value=(code, out)):
+            with mock.patch("aur_auto_scanner.gaming.run", return_value=(code, out)):
                 self.assertEqual(gaming.gaming_active(proc), expected, out)
 
     def test_game_processes_count_without_asking_gamemode(self):
-        with mock.patch("cachy_sec.gaming.run") as run:
+        with mock.patch("aur_auto_scanner.gaming.run") as run:
             self.assertTrue(gaming.gaming_active(self._proc("gamescope")))
             game = self._proc("reaper", cmdline=("/steam/reaper", "SteamLaunch", "AppId=620", "--", "game"))
             self.assertTrue(gaming.gaming_active(game))
@@ -819,15 +819,15 @@ class DeferredTest(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def test_waiting_scans_survive_a_restart_and_the_limit_counts_from_the_first(self):
-        with mock.patch("cachy_sec.deferred.time.time", return_value=1000.0):
+        with mock.patch("aur_auto_scanner.deferred.time.time", return_value=1000.0):
             deferred.Deferred().add(deferred.PACKAGES, "package change")
         later = deferred.Deferred()
-        with mock.patch("cachy_sec.deferred.time.time", return_value=1000.0 + deferred.MAX_WAIT_S - 1):
+        with mock.patch("aur_auto_scanner.deferred.time.time", return_value=1000.0 + deferred.MAX_WAIT_S - 1):
             later.add(deferred.PACKAGES, "interval")  # does not restart the clock
             self.assertFalse(later.overdue(deferred.PACKAGES))
         self.assertEqual(later.triggers(deferred.PACKAGES), ["package change", "interval"])
         for now in (1000.0 + deferred.MAX_WAIT_S, 10.0):  # waited long enough; clock set back
-            with mock.patch("cachy_sec.deferred.time.time", return_value=now):
+            with mock.patch("aur_auto_scanner.deferred.time.time", return_value=now):
                 self.assertTrue(later.overdue(deferred.PACKAGES), now)
         later.drop(deferred.PACKAGES)
         self.assertEqual(deferred.Deferred().items, {})
@@ -841,8 +841,8 @@ class DeferredTest(unittest.TestCase):
 
     def test_only_gaming_can_be_overridden(self):
         s = Settings(skip_on_battery=True)
-        with mock.patch("cachy_sec.gaming.gaming_active", return_value=True), \
-             mock.patch("cachy_sec.gaming.on_battery", return_value=True):
+        with mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=True), \
+             mock.patch("aur_auto_scanner.gaming.on_battery", return_value=True):
             self.assertEqual(engine.skip_reason(s, manual=False), engine.GAMING)
             self.assertEqual(engine.skip_reason(s, manual=False, ignore_gaming=True), "running on battery")
 
@@ -850,22 +850,22 @@ class DeferredTest(unittest.TestCase):
 class IconsTest(unittest.TestCase):
     def test_bundled_icons_exist_and_map_to_kinds(self):
         import xml.dom.minidom
-        from cachy_sec import icons
+        from aur_auto_scanner import icons
         for name in (icons.APP, icons.GOOD, icons.BAD):
             xml.dom.minidom.parse(icons.path(name))  # exists and is well-formed
         self.assertTrue(icons.for_kind("good").endswith("status-good.svg"))
         self.assertTrue(icons.for_kind("bad").endswith("status-bad.svg"))
-        self.assertTrue(icons.for_kind("info").endswith("cachy-security-scanner.svg"))
+        self.assertTrue(icons.for_kind("info").endswith("aur-auto-scanner.svg"))
 
     def test_notify_passes_icon(self):
-        from cachy_sec import notify
+        from aur_auto_scanner import notify
         with mock.patch("subprocess.run") as r:
             notify.notify("t", "b", kind="bad", urgent=True)
         cmd = r.call_args[0][0]
         self.assertEqual(cmd[cmd.index("-i") + 1].rsplit("/", 1)[1], "status-bad.svg")
 
     def test_click_on_the_notification_calls_back(self):
-        from cachy_sec import notify
+        from aur_auto_scanner import notify
         hits = []
         done = mock.Mock(returncode=0, stdout="default\n", stderr="")
         with mock.patch("subprocess.run", return_value=done) as r:
@@ -878,7 +878,7 @@ class IconsTest(unittest.TestCase):
         self.assertEqual(hits, [1])
 
     def test_dismissed_notification_does_not_call_back(self):
-        from cachy_sec import notify
+        from aur_auto_scanner import notify
         hits = []
         done = mock.Mock(returncode=0, stdout="\n", stderr="")
         with mock.patch("subprocess.run", return_value=done):
@@ -886,7 +886,7 @@ class IconsTest(unittest.TestCase):
         self.assertEqual(hits, [])
 
     def test_old_notify_send_falls_back_to_a_plain_notification(self):
-        from cachy_sec import notify
+        from aur_auto_scanner import notify
         calls = []
 
         def fake(cmd, **kw):
@@ -900,9 +900,9 @@ class IconsTest(unittest.TestCase):
         self.assertNotIn("--wait", calls[1])
 
     def test_report_kind(self):
-        from cachy_sec.scanners.base import Finding
+        from aur_auto_scanner.scanners.base import Finding
         self.assertEqual(engine.Report([ScanResult("a", CLEAN)]).kind, "good")
-        from cachy_sec.scanners.base import Finding as F
+        from aur_auto_scanner.scanners.base import Finding as F
         rep = engine.Report([ScanResult("aur_scan", WARNING, [F(WARNING, "x", "s")]), ScanResult("blocklist", CLEAN)])
         self.assertIn("1 finding from aur_scan", rep.summary())  # says which scanner reported it
         self.assertEqual(engine.Report([ScanResult("a", CRITICAL, [Finding(CRITICAL, "x", "s")])]).kind, "bad")
@@ -922,12 +922,12 @@ def _fp_entry(**kw):
 
 class FalsePositiveListTest(unittest.TestCase):
     def test_repo_list_is_valid(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         data = json.loads((Path(__file__).resolve().parents[1] / "lists" / fplist.LIST_NAME).read_text())
         self.assertTrue(fplist.validate(data))
 
     def test_validation_rules(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         e = fplist.validate(_fp_entry(description="more text"))[0]
         self.assertEqual((e.author, e.reported, e.description), ("someone", "2026-10-31", "more text"))
         self.assertEqual(fplist.validate(_fp_entry())[0].description, "")  # description is optional
@@ -943,7 +943,7 @@ class FalsePositiveListTest(unittest.TestCase):
             fplist.validate(missing)
 
     def test_match_with_globs_and_versions(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         entries = fplist.validate(_fp_entry())
         self.assertIsNotNone(fplist.match(entries, "heidisql", "1:12.22-1", "DEEP-001"))
         self.assertIsNone(fplist.match(entries, "heidisql", "2:1.0-1", "DEEP-001"))   # other version
@@ -953,7 +953,7 @@ class FalsePositiveListTest(unittest.TestCase):
 
     def test_refresh_requires_valid_signature_and_load_reverifies(self):
         import os, subprocess
-        from cachy_sec import fplist, updater
+        from aur_auto_scanner import fplist, updater
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": d}):
             key = Path(d) / "k"
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
@@ -980,15 +980,15 @@ class FalsePositiveListTest(unittest.TestCase):
             self.assertFalse(ok)
 
     def test_aur_scan_uses_list_only_when_enabled_and_notes_it_in_the_log(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         out = "Scanning: heidisql ISSUES: 1 critical\n    DEEP-001 Decode - /p/PKGBUILD\n"
         entries = fplist.validate(_fp_entry())
-        common = [mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, out)),
+        common = [mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, out)),
                   mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"),
-                  mock.patch("cachy_sec.ignores.installed_versions", return_value={"heidisql": "1:12.22-1"}),
-                  mock.patch("cachy_sec.ignores.load", return_value=[]),
-                  mock.patch("cachy_sec.fplist.load", return_value=entries),
-                  mock.patch("cachy_sec.fplist.refresh", return_value=(True, "ok"))]
+                  mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"heidisql": "1:12.22-1"}),
+                  mock.patch("aur_auto_scanner.ignores.load", return_value=[]),
+                  mock.patch("aur_auto_scanner.fplist.load", return_value=entries),
+                  mock.patch("aur_auto_scanner.fplist.refresh", return_value=(True, "ok"))]
         for p in common:
             p.start()
         self.addCleanup(mock.patch.stopall)
@@ -1003,7 +1003,7 @@ class FalsePositiveListTest(unittest.TestCase):
         self.assertIn("hidden by the community false-positive list", on.log)
         self.assertIn("community false-positive list: on, 1 entries", on.log)
         self.assertTrue(any("1 finding(s) were hidden" in n for n in on.notes))
-        with mock.patch("cachy_sec.fplist.load", return_value=[]):  # enabled, but no verified list in the cache
+        with mock.patch("aur_auto_scanner.fplist.load", return_value=[]):  # enabled, but no verified list in the cache
             missing = AurScan(use_fp_list=True).scan()
         self.assertEqual(missing.status, WARNING)
         self.assertTrue(any("on but not available" in n for n in missing.notes))
@@ -1020,7 +1020,7 @@ def _bl_entry(**kw):
 class BlocklistTest(unittest.TestCase):
     def test_repo_lists_are_valid(self):
         root = Path(__file__).resolve().parents[1] / "lists"
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         blocklist.validate(json.loads((root / blocklist.LIST_NAME).read_text()))
         fplist.validate(json.loads((root / fplist.LIST_NAME).read_text()))
         self.assertEqual(signedlist.main(["x", "validate", str(root / blocklist.LIST_NAME), str(root / fplist_name())]), 0)
@@ -1040,30 +1040,30 @@ class BlocklistTest(unittest.TestCase):
         self.assertIsNotNone(blocklist.match(blocklist.validate(_bl_entry()), "evil-bin", "9:9-9"))
 
     def test_scanner_flags_installed_match_and_errors_without_a_list(self):
-        from cachy_sec.scanners.blocklist import CommunityBlocklist
+        from aur_auto_scanner.scanners.blocklist import CommunityBlocklist
         entries = blocklist.validate(_bl_entry(versions=["1.*"], reference="https://example.org/a"))
         loaded = signedlist.Loaded(entries, "2026-10-31T18:45:01Z", 0.0)
-        with mock.patch("cachy_sec.blocklist.refresh", return_value=(True, "updated")), \
-             mock.patch("cachy_sec.blocklist.load", return_value=loaded), \
-             mock.patch("cachy_sec.scanners.blocklist.installed_versions",
+        with mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(True, "updated")), \
+             mock.patch("aur_auto_scanner.blocklist.load", return_value=loaded), \
+             mock.patch("aur_auto_scanner.scanners.blocklist.installed_versions",
                         return_value={"evil-bin": "1.0-1", "fine": "2-1"}):
             r = CommunityBlocklist().scan()
         self.assertEqual((r.status, r.findings[0].package, r.findings[0].version), (CRITICAL, "evil-bin", "1.0-1"))
         self.assertIn("reported by someone on 2026-10-31", r.findings[0].detail)
         self.assertIn("from 2026-10-31 18:45 UTC", r.log)
-        with mock.patch("cachy_sec.blocklist.refresh", return_value=(False, "HTTP Error 404")), \
-             mock.patch("cachy_sec.blocklist.load", return_value=None):
+        with mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(False, "HTTP Error 404")), \
+             mock.patch("aur_auto_scanner.blocklist.load", return_value=None):
             r = CommunityBlocklist().scan()
         self.assertEqual(r.status, "error")  # protection incomplete: not silent
         self.assertIn("HTTP Error 404", r.message)
-        with mock.patch("cachy_sec.blocklist.refresh", return_value=(True, "cache is fresh")), \
-             mock.patch("cachy_sec.blocklist.load", return_value=signedlist.Loaded([], "", 0.0)), \
-             mock.patch("cachy_sec.scanners.blocklist.installed_versions", return_value={"fine": "2-1"}):
+        with mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(True, "cache is fresh")), \
+             mock.patch("aur_auto_scanner.blocklist.load", return_value=signedlist.Loaded([], "", 0.0)), \
+             mock.patch("aur_auto_scanner.scanners.blocklist.installed_versions", return_value={"fine": "2-1"}):
             self.assertEqual(CommunityBlocklist().scan().status, CLEAN)
 
 
 def fplist_name():
-    from cachy_sec import fplist
+    from aur_auto_scanner import fplist
     return fplist.LIST_NAME
 
 
@@ -1071,12 +1071,12 @@ class LowPriorityTest(unittest.TestCase):
     NICE = "import os; print(os.nice(0))"
 
     def tearDown(self):
-        from cachy_sec.scanners import base
+        from aur_auto_scanner.scanners import base
         base.set_low_priority(True)
 
     def test_scanner_processes_really_run_niced(self):
         import shutil
-        from cachy_sec.scanners import base
+        from aur_auto_scanner.scanners import base
         if not shutil.which("nice"):
             self.skipTest("nice not available")
         base.set_low_priority(True)
@@ -1089,7 +1089,7 @@ class LowPriorityTest(unittest.TestCase):
         self.assertNotEqual(out.strip(), "19")
 
     def test_prefix_uses_only_tools_that_exist(self):
-        from cachy_sec.scanners import base
+        from aur_auto_scanner.scanners import base
         with mock.patch("shutil.which", side_effect=lambda n: f"/usr/bin/{n}"):
             self.assertEqual(base.priority_prefix(), ["nice", "-n", "19", "ionice", "-c", "2", "-n", "7"])
         with mock.patch("shutil.which", side_effect=lambda n: "/usr/bin/nice" if n == "nice" else None):
@@ -1098,12 +1098,12 @@ class LowPriorityTest(unittest.TestCase):
             self.assertEqual(base.priority_prefix(), [])  # nothing to prepend: the command just runs normally
 
     def test_engine_applies_the_setting_and_scanners_use_it(self):
-        from cachy_sec.scanners import base
+        from aur_auto_scanner.scanners import base
         self.assertTrue(Settings().low_priority_scans)
         seen = []
-        with mock.patch("cachy_sec.scanners.aur_scan.run", side_effect=lambda cmd, timeout=0, low_priority=False: seen.append(low_priority) or (0, "")), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", side_effect=lambda cmd, timeout=0, low_priority=False: seen.append(low_priority) or (0, "")), \
              mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"), \
-             mock.patch("cachy_sec.gaming.gaming_active", return_value=False):
+             mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=False):
             engine.run_scan(Settings(use_aur_scan=True, use_aur_malware_check=False, use_community_blocklist=False,
                                      low_priority_scans=False, update_sources_before_scan=False), manual=True)
             self.assertIs(base._low_priority, False)
@@ -1112,7 +1112,7 @@ class LowPriorityTest(unittest.TestCase):
 
 class SingleInstanceTest(unittest.TestCase):
     def test_second_instance_is_refused_and_lock_is_released(self):
-        from cachy_sec import singleton
+        from aur_auto_scanner import singleton
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "x.lock"
             first = singleton.acquire(p)
@@ -1156,8 +1156,8 @@ class SingleInstanceTest(unittest.TestCase):
 
 class ListRefreshPolicyTest(unittest.TestCase):
     def test_refresh_all_lists_forces_both_lists_and_survives_errors(self):
-        with mock.patch("cachy_sec.blocklist.refresh", return_value=(True, "updated")) as bl, \
-             mock.patch("cachy_sec.fplist.refresh", side_effect=RuntimeError("boom")) as fp:
+        with mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(True, "updated")) as bl, \
+             mock.patch("aur_auto_scanner.fplist.refresh", side_effect=RuntimeError("boom")) as fp:
             out = engine.refresh_all_lists()
         bl.assert_called_once_with(True)
         fp.assert_called_once_with(True)
@@ -1165,19 +1165,19 @@ class ListRefreshPolicyTest(unittest.TestCase):
         self.assertEqual(out["false-positive list"], (False, "boom"))
 
     def test_scans_ask_for_a_current_list_and_keep_working_offline(self):
-        from cachy_sec.scanners.blocklist import CommunityBlocklist
+        from aur_auto_scanner.scanners.blocklist import CommunityBlocklist
         loaded = signedlist.Loaded([], "", 0.0)
-        with mock.patch("cachy_sec.blocklist.load", return_value=loaded), \
-             mock.patch("cachy_sec.blocklist.refresh", return_value=(False, "offline")) as refresh, \
-             mock.patch("cachy_sec.scanners.blocklist.installed_versions", return_value={}):
+        with mock.patch("aur_auto_scanner.blocklist.load", return_value=loaded), \
+             mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(False, "offline")) as refresh, \
+             mock.patch("aur_auto_scanner.scanners.blocklist.installed_versions", return_value={}):
             r = CommunityBlocklist().scan()
         refresh.assert_called_once_with(max_age=signedlist.SCAN_MAX_AGE_S)
         self.assertEqual(r.status, CLEAN)  # the verified copy is still used
         self.assertIn("offline", r.log)
-        with mock.patch("cachy_sec.blocklist.load", return_value=None), \
-             mock.patch("cachy_sec.blocklist.refresh", return_value=(False, "HTTP Error 404")):
+        with mock.patch("aur_auto_scanner.blocklist.load", return_value=None), \
+             mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(False, "HTTP Error 404")):
             self.assertEqual(CommunityBlocklist().scan().status, "error")
-        with mock.patch("cachy_sec.fplist.refresh", return_value=(True, "updated")) as refresh:
+        with mock.patch("aur_auto_scanner.fplist.refresh", return_value=(True, "updated")) as refresh:
             AurScan(use_fp_list=True)._refresh_fp()
             refresh.assert_called_once_with(max_age=signedlist.SCAN_MAX_AGE_S)
             refresh.reset_mock()
@@ -1185,7 +1185,7 @@ class ListRefreshPolicyTest(unittest.TestCase):
         refresh.assert_not_called()
 
     def test_when_a_list_is_downloaded_again(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": d}), \
                 mock.patch.object(updater, "_get", side_effect=updater.UpdateError("offline")) as get:
             cached = signedlist.paths(fplist.SPEC)[0]
@@ -1213,7 +1213,7 @@ class ListRefreshPolicyTest(unittest.TestCase):
             self.assertTrue(get.called)
 
     def test_an_unchanged_list_is_not_transferred_again(self):
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         seen = []
 
         def get(url, limit=0, etag="", meta=None):
@@ -1267,20 +1267,20 @@ class ListRefreshPolicyTest(unittest.TestCase):
             self.assertIn(expected, scanner.update_lines()[-1])
 
     def test_engine_refresh_lists_follows_the_settings(self):
-        with mock.patch("cachy_sec.blocklist.refresh", return_value=(True, "updated")) as bl, \
-             mock.patch("cachy_sec.fplist.refresh", return_value=(True, "cache is fresh")) as fp:
+        with mock.patch("aur_auto_scanner.blocklist.refresh", return_value=(True, "updated")) as bl, \
+             mock.patch("aur_auto_scanner.fplist.refresh", return_value=(True, "cache is fresh")) as fp:
             out = engine.refresh_lists(Settings(use_community_blocklist=True, use_aur_scan=True, use_false_positive_list=True))
             self.assertEqual(out, {"blocklist": "updated", "false-positives": "cache is fresh"})
             bl.reset_mock(); fp.reset_mock()
             out = engine.refresh_lists(Settings(use_community_blocklist=False, use_aur_scan=False, use_false_positive_list=True))
             self.assertEqual(out, {})  # false-positive list is pointless without aur-scan
             bl.assert_not_called(); fp.assert_not_called()
-        with mock.patch("cachy_sec.blocklist.refresh", side_effect=RuntimeError("boom")):
+        with mock.patch("aur_auto_scanner.blocklist.refresh", side_effect=RuntimeError("boom")):
             self.assertIn("boom", engine.refresh_lists(Settings())["error"])  # never raises
 
     def test_failed_download_reason_is_shown_in_the_status(self):
         import os
-        from cachy_sec import fplist
+        from aur_auto_scanner import fplist
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": d}):
             self.assertIn("not downloaded yet", fplist.status())
             with mock.patch.object(updater, "_get", side_effect=updater.UpdateError("download failed: HTTP Error 404: Not Found")):
@@ -1290,7 +1290,7 @@ class ListRefreshPolicyTest(unittest.TestCase):
 
 class ScannerOptionsTest(unittest.TestCase):
     def setUp(self):
-        from cachy_sec import scanopts
+        from aur_auto_scanner import scanopts
         self.o = scanopts
 
     def test_empty_and_plain_options(self):
@@ -1343,9 +1343,9 @@ class ScannerOptionsTest(unittest.TestCase):
         self.assertTrue(self.o.preview("aur_scan", Settings()).startswith("aur-scan --no-color system"))
 
     def test_invalid_saved_value_is_an_error_not_a_scan(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         s = Settings(binary_extra_args="--remove")
-        with tempfile.TemporaryDirectory() as d, mock.patch("cachy_sec.scanners.clamd.available", return_value=True), \
+        with tempfile.TemporaryDirectory() as d, mock.patch("aur_auto_scanner.scanners.clamd.available", return_value=True), \
                 mock.patch("subprocess.run") as run:
             state, msg = clamd.run_background([d], True, "manual", s)
             self.assertEqual(state, "error")
@@ -1360,12 +1360,12 @@ class ScannerOptionsTest(unittest.TestCase):
         self.assertEqual((s.aur_scan_fail_on, s.aur_scan_min_severity), ("high", "all"))
 
     def test_options_reach_the_commands(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         self.assertEqual(clamd.background_command(["/a"], False, ["--fdpass", "-i"]), ["clamdscan", "--fdpass", "-i", "--", "/a"])
         s = Settings(aur_scan_fail_on="medium")
         scanner = AurScan([], False, s)
         with mock.patch.object(AurScan, "_binary", return_value="/bin/aur-scan"), \
-                mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(0, "ok")) as run:
+                mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(0, "ok")) as run:
             scanner._prepared = True
             scanner.scan()
         self.assertEqual(run.call_args[0][0], ["/bin/aur-scan", "--no-color", "system", "--fail-on", "medium"])
@@ -1439,8 +1439,8 @@ class IgnoreTest(unittest.TestCase):
     SAMPLE = "Scanning: heidisql ISSUES: 1 critical\n    DEEP-001 Decode - /p/PKGBUILD\n    DEEP-003 Bidi - /p/PKGBUILD\n"
 
     def test_ignore_is_bound_to_package_version_and_codes(self):
-        from cachy_sec import ignores
-        from cachy_sec.scanners.aur_scan import parse_output
+        from aur_auto_scanner import ignores
+        from aur_auto_scanner.scanners.aur_scan import parse_output
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "i.json"
             ignores.add("heidisql", "1:12.22-1", ["DEEP-001"], p)
@@ -1456,7 +1456,7 @@ class IgnoreTest(unittest.TestCase):
             self.assertEqual(f[0].codes, ["DEEP-001", "DEEP-003"])  # version unknown: fail open, show it
 
     def test_srcinfo_version_and_scanned_version_wins_over_installed(self):
-        from cachy_sec import fplist, ignores
+        from aur_auto_scanner import fplist, ignores
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / ".SRCINFO").write_text("pkgbase = heidisql\n\tpkgdesc = x\n\tpkgver = 12.22\n\tpkgrel = 1\n\tepoch = 1\n\n"
                                               "pkgname = heidisql\n\tpkgver = 99\n")
@@ -1469,13 +1469,13 @@ class IgnoreTest(unittest.TestCase):
             (Path(d) / ".SRCINFO").write_text("pkgbase = heidisql\n\tpkgver = 12.22\n\tpkgrel = 1\n\tepoch = 1\n")
             out = f"Scanning: heidisql ISSUES: 1 critical\n    DEEP-001 Decode - {d}/PKGBUILD\n"
             entries = fplist.validate(_fp_entry())
-            for p in [mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, out)),
+            for p in [mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, out)),
                       mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"),
                       # the installed version is older than the PKGBUILD in the helper cache
-                      mock.patch("cachy_sec.ignores.installed_versions", return_value={"heidisql": "1:12.21-1"}),
-                      mock.patch("cachy_sec.ignores.load", return_value=[]),
-                      mock.patch("cachy_sec.fplist.load", return_value=entries),
-                      mock.patch("cachy_sec.fplist.refresh", return_value=(True, "ok"))]:
+                      mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"heidisql": "1:12.21-1"}),
+                      mock.patch("aur_auto_scanner.ignores.load", return_value=[]),
+                      mock.patch("aur_auto_scanner.fplist.load", return_value=entries),
+                      mock.patch("aur_auto_scanner.fplist.refresh", return_value=(True, "ok"))]:
                 p.start()
             self.addCleanup(mock.patch.stopall)
             r = AurScan(use_fp_list=True).scan()
@@ -1483,8 +1483,8 @@ class IgnoreTest(unittest.TestCase):
             self.assertIn("heidisql 1:12.22-1 / 1:12.21-1", r.log)
 
     def test_one_row_per_rule_for_the_findings_window(self):
-        from cachy_sec import ignores
-        from cachy_sec.scanners.aur_scan import parse_output
+        from aur_auto_scanner import ignores
+        from aur_auto_scanner.scanners.aur_scan import parse_output
         sample = ("Scanning: rdm ISSUES: 4 critical\n    SCAN-001 Package file could not be analyzed: a.zst - /p/a.zst\n"
                   "    SCAN-001 Package file could not be analyzed: b.zst - /p/b.zst\n    DEEP-001 Decode - /p/PKGBUILD\n"
                   "    DEEP-003 Bidi - /p/PKGBUILD\n")
@@ -1506,7 +1506,7 @@ class IgnoreTest(unittest.TestCase):
             self.assertEqual([r.code for r in ignores.rows(f)], ["DEEP-001", "DEEP-003"])
 
     def test_add_merges_validates_and_revokes(self):
-        from cachy_sec import ignores
+        from aur_auto_scanner import ignores
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "i.json"
             ignores.add("a", "1-1", ["X-1"], p)
@@ -1521,25 +1521,25 @@ class IgnoreTest(unittest.TestCase):
             self.assertEqual(ignores.load(p), [])
 
     def test_aur_scan_end_to_end_with_versions(self):
-        from cachy_sec import ignores
+        from aur_auto_scanner import ignores
         out = "Scanning: heidisql ISSUES: 1 critical\n    DEEP-001 Decode - /p/PKGBUILD\n"
         ent = [ignores.Ignore("heidisql", "1:12.22-1", ["DEEP-001"])]
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, out)), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, out)), \
              mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"), \
-             mock.patch("cachy_sec.ignores.installed_versions", return_value={"heidisql": "1:12.22-1"}), \
-             mock.patch("cachy_sec.ignores.load", return_value=ent):
+             mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"heidisql": "1:12.22-1"}), \
+             mock.patch("aur_auto_scanner.ignores.load", return_value=ent):
             self.assertEqual(AurScan().scan().status, CLEAN)
-        with mock.patch("cachy_sec.scanners.aur_scan.run", return_value=(1, out)), \
+        with mock.patch("aur_auto_scanner.scanners.aur_scan.run", return_value=(1, out)), \
              mock.patch.object(AurScan, "_binary", return_value="/x/aur-scan"), \
-             mock.patch("cachy_sec.ignores.installed_versions", return_value={"heidisql": "1:12.23-1"}), \
-             mock.patch("cachy_sec.ignores.load", return_value=ent):
+             mock.patch("aur_auto_scanner.ignores.installed_versions", return_value={"heidisql": "1:12.23-1"}), \
+             mock.patch("aur_auto_scanner.ignores.load", return_value=ent):
             r = AurScan().scan()
             self.assertEqual((r.status, r.findings[0].version), (WARNING, "1:12.23-1"))
 
 
 class ClamdTest(unittest.TestCase):
     def test_build_command_per_terminal(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         with tempfile.TemporaryDirectory() as d:
             with mock.patch("shutil.which", side_effect=lambda n: f"/usr/bin/{n}" if n == "konsole" else None):
                 cmd = clamd.build_command([d, "/does/not/exist"])
@@ -1551,7 +1551,7 @@ class ClamdTest(unittest.TestCase):
                 self.assertEqual(clamd.build_command([d])[:2], ["/usr/bin/foot", "bash"])
 
     def test_no_terminal_or_no_paths(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         with mock.patch("shutil.which", return_value=None):
             self.assertIsNone(clamd.build_command(["/tmp"]))
         with mock.patch("shutil.which", return_value="/usr/bin/xterm"):
@@ -1559,7 +1559,7 @@ class ClamdTest(unittest.TestCase):
 
     def test_script_is_valid_bash(self):
         import subprocess
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         self.assertEqual(subprocess.run(["bash", "-n", "-c", clamd.SCAN_SCRIPT]).returncode, 0)
 
 
@@ -1576,8 +1576,8 @@ class HistoryTest(unittest.TestCase):
 
     def test_record_list_and_view(self):
         import time
-        from cachy_sec import history
-        from cachy_sec.scanners.base import Finding
+        from aur_auto_scanner import history
+        from aur_auto_scanner.scanners.base import Finding
         rep = engine.Report([ScanResult("aur_scan", CRITICAL, [Finding(CRITICAL, "bad-pkg matches", "x", "bad-pkg")],
                                         "msg", log="raw tool output")])
         [p] = history.record(rep, "manual", time.time(), 1.234)
@@ -1590,7 +1590,7 @@ class HistoryTest(unittest.TestCase):
 
     def test_one_entry_per_scanner_including_unavailable(self):
         import time
-        from cachy_sec import history
+        from aur_auto_scanner import history
         rep = engine.Report([ScanResult("aur_malware_check", CLEAN, log="ok output"),
                              ScanResult("aur_scan", "error", [], "needs cargo", log="Not run: needs cargo")])
         paths = history.record(rep, "interval", time.time(), 2)
@@ -1603,19 +1603,19 @@ class HistoryTest(unittest.TestCase):
 
     def test_history_records_the_process_id(self):
         import time
-        from cachy_sec import history
+        from aur_auto_scanner import history
         [p] = history.record(engine.Report([ScanResult("a", CLEAN)]), "manual", time.time(), 1)
         self.assertEqual(json.loads(p.read_text())["pid"], os.getpid())
         self.assertIn(f"Process:  {os.getpid()}", history.list_entries()[0].log_text())
 
     def test_skipped_scan_is_recorded(self):
         import time
-        from cachy_sec import history
+        from aur_auto_scanner import history
         history.record(engine.Report([], skipped="gaming mode active"), "interval", time.time(), 0)
         self.assertEqual(history.list_entries()[0].status, "skipped")
 
     def test_prune_and_clear(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         d = history.history_dir()
         d.mkdir(parents=True)
         for i in range(15):
@@ -1625,7 +1625,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(history.clear(), 10)
 
     def test_binary_log_status(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         d = history.history_dir()
         d.mkdir(parents=True)
         (d / "20260101T000001-binaries.log").write_text("x\nResult: THREATS FOUND (listed above).")
@@ -1635,7 +1635,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(st["20260101T000002-binaries.log"], CLEAN)
 
     def test_listing_sees_growing_log_and_new_files(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         d = history.history_dir()
         d.mkdir(parents=True)
         f = d / "20260101T000001-binaries.log"
@@ -1649,7 +1649,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(len(history.list_entries()), 1)
 
     def test_corrupt_file_does_not_break_listing(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         d = history.history_dir()
         d.mkdir(parents=True)
         (d / "20260101T000003-packages.json").write_text("not json")
@@ -1659,7 +1659,7 @@ class HistoryTest(unittest.TestCase):
 class ClamdScriptTest(unittest.TestCase):
     def test_script_logs_and_reports_exit(self):
         import os, subprocess, stat
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         with tempfile.TemporaryDirectory() as d:
             fake = Path(d) / "clamdscan"
             fake.write_text("#!/bin/sh\necho 'Eicar-Test: FOUND'\nexit 1\n")
@@ -1675,7 +1675,7 @@ class ClamdScriptTest(unittest.TestCase):
 
     def _script_result(self, body: str) -> str:
         import os, subprocess, stat
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         with tempfile.TemporaryDirectory() as d:
             fake = Path(d) / "clamdscan"
             fake.write_text("#!/bin/sh\n" + body)
@@ -1701,7 +1701,7 @@ class ClamdInterpretTest(unittest.TestCase):
     OUT = "/usr/bin/cupsd: Failed to open file\n\n----------- SCAN SUMMARY -----------\nInfected files: 0\nTotal errors: 16\n"
 
     def test_exit_codes(self):
-        from cachy_sec.scanners.clamd import interpret
+        from aur_auto_scanner.scanners.clamd import interpret
         self.assertEqual(interpret(2, self.OUT), ("clean", 16))  # the case from the bug report
         self.assertEqual(interpret(0, "Infected files: 0\n"), ("clean", 0))
         self.assertEqual(interpret(1, "x: Eicar FOUND\nInfected files: 1\n"), ("threats", 0))
@@ -1710,7 +1710,7 @@ class ClamdInterpretTest(unittest.TestCase):
         self.assertEqual(interpret(124, "timed out")[0], "error")
 
     def test_history_summary_mentions_skipped_files(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         st, summary = history._binary_status("Result: no threats found (16 file(s) could not be opened and were skipped).")
         self.assertEqual(st, CLEAN)
         self.assertIn("16 unreadable", summary)
@@ -1730,7 +1730,7 @@ class AutostartTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_enable_disable_without_system_entry(self):
-        from cachy_sec import autostart
+        from aur_auto_scanner import autostart
         self.assertFalse(autostart.is_enabled())
         autostart.apply(True)
         self.assertTrue(autostart.is_enabled())
@@ -1739,7 +1739,7 @@ class AutostartTest(unittest.TestCase):
         self.assertFalse(autostart.user_file().exists())
 
     def test_disable_overrides_system_entry_with_hidden(self):
-        from cachy_sec import autostart
+        from aur_auto_scanner import autostart
         (self.sysdir / "autostart").mkdir(parents=True)
         (self.sysdir / "autostart" / autostart.NAME).write_text("[Desktop Entry]\n")
         self.assertTrue(autostart.is_enabled())  # package-provided entry counts
@@ -1750,7 +1750,7 @@ class AutostartTest(unittest.TestCase):
         self.assertTrue(autostart.is_enabled())
 
     def test_exec_with_spaces_is_quoted(self):
-        from cachy_sec import autostart
+        from aur_auto_scanner import autostart
         with mock.patch("shutil.which", return_value="/opt/my app/bin/x"):
             self.assertEqual(autostart.exec_line(), '"/opt/my app/bin/x"')
 
@@ -1774,7 +1774,7 @@ class VendorTest(unittest.TestCase):
 
     def test_clone_update_and_repair(self):
         import shutil
-        from cachy_sec import vendor
+        from aur_auto_scanner import vendor
         d = vendor.vendor_root() / "repo"
         url = self.up.as_uri()
         self.assertTrue(vendor.ensure_repo(url, d)[0])
@@ -1788,7 +1788,7 @@ class VendorTest(unittest.TestCase):
         self.assertTrue(vendor._healthy(d))
 
     def test_refuses_outside_root(self):
-        from cachy_sec import vendor
+        from aur_auto_scanner import vendor
         ok, msg = vendor.ensure_repo(self.up.as_uri(), Path(self.tmp.name) / "elsewhere")
         self.assertFalse(ok)
 
@@ -1808,7 +1808,7 @@ class UpdaterTest(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
-    def _release(self, version="9.9.9", key="k", namespace="cachy-security-scanner-package"):
+    def _release(self, version="9.9.9", key="k", namespace="aur-auto-scanner-package"):
         d = Path(self.tmp.name)
         package = d / "built.pkg.tar.zst"
         package.write_bytes(b"package " + version.encode())
@@ -1841,7 +1841,7 @@ class UpdaterTest(unittest.TestCase):
         every_line.start()
         self.addCleanup(every_line.stop)
         data = [rel("v0.9.0", [updater.PACKAGE_ASSET]),          # not signed
-                rel("v0.8.0", ["cachy-security-scanner-0.8.0.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"]),  # old format only
+                rel("v0.8.0", ["aur-auto-scanner-0.8.0.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"]),  # old format only
                 rel("v0.7.0", full, draft=True), rel("v0.6.0", full, prerelease=True),
                 rel("v0.2.0", full), rel("v0.3.0", full), rel("lists", full)]
         with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
@@ -1871,38 +1871,6 @@ class UpdaterTest(unittest.TestCase):
             with mock.patch.object(updater.install_update, "MAX_LINE", (0, 3)):  # the stepping release
                 self.assertEqual(updater.latest_release().version, f"0.3.{updater.PAGE_SIZE - 1}")
 
-    def test_the_package_with_the_new_name_is_taken_over(self):
-        old = [updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET]
-        new = [updater.SUCCESSOR_ASSET, updater.SUCCESSOR_ASSET + ".sshsig"]
-        data = [{"tag_name": tag, "assets": [{"name": n, "browser_download_url": f"https://github.com/x/{n}"} for n in names]}
-                for tag, names in (("v0.3.0", new), ("v0.2.4", old))]
-        with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
-            with mock.patch.object(updater, "mode", return_value="package"):
-                found = updater.latest_release()
-                self.assertEqual((found.version, found.package), ("0.3.0", "aur-auto-scanner.pkg.tar.zst"))
-            with mock.patch.object(updater, "mode", return_value="bridge"):  # first the last old-name version
-                found = updater.latest_release()
-                self.assertEqual((found.version, found.package), ("0.2.4", updater.PACKAGE_ASSET))
-        self.assertTrue(updater.manual_command("0.3.0").endswith("sudo pacman -U aur-auto-scanner.pkg.tar.zst"))
-        self.assertTrue(updater.manual_command("0.2.4").endswith("sudo pacman -U " + updater.PACKAGE_ASSET))
-
-    def test_the_terminal_explains_the_new_name_before_pacman_asks(self):
-        rel, blobs = self._release("1.1.0", namespace="aur-auto-scanner-package")
-        urls = {updater.SUCCESSOR_ASSET: rel.assets[updater.PACKAGE_ASSET],
-                updater.SUCCESSOR_ASSET + ".sshsig": rel.assets[updater.SIGNATURE_ASSET]}
-        code, out, calls = self._run_update_cli(updater.Release("1.1.0", urls, updater.SUCCESSOR_ASSET), blobs)
-        self.assertEqual(code, 0, out)
-        command, seen = calls[0]
-        self.assertIn("Answer y", seen)
-        self.assertTrue(command[-2].endswith("/aur-auto-scanner.pkg.tar.zst"), command)
-
-    def test_the_replacement_by_the_new_package_is_noticed(self):
-        with mock.patch.object(updater, "DB_LOCK", Path(self.tmp.name) / "none"), \
-             mock.patch.object(updater, "mode", return_value="package"), \
-             mock.patch.object(updater, "installed_package_version",
-                               side_effect=lambda name=updater.PACKAGE_NAME: "0.3.0" if name == "aur-auto-scanner" else None):
-            self.assertEqual(updater.installed_changed("0.2.4"), "0.3.0")
-
     def test_the_manual_command_names_the_offered_version(self):
         self.assertIn("/releases/download/v0.2.9/", updater.manual_command("0.2.9"))
         self.assertIn("/releases/latest/download/", updater.manual_command())
@@ -1914,7 +1882,7 @@ class UpdaterTest(unittest.TestCase):
             self.assertEqual((version, package.read_bytes()), ("1.1.0", b"package 1.1.0"))
             self.assertEqual(signature.name, package.name + ".sshsig")
             self.assertFalse(Path(f"{package}.sig").exists())  # pacman would read that as a PGP signature
-            for broken in (self._release("1.2.0", namespace="cachy-security-scanner")[1],  # signed for something else
+            for broken in (self._release("1.2.0", namespace="aur-auto-scanner")[1],  # signed for something else
                            {u: b + (b"x" if u.endswith("p") else b"") for u, b in blobs.items()}):
                 with self.assertRaises(updater.UpdateError):
                     self._download(rel, broken, self.pub)
@@ -1957,7 +1925,7 @@ class UpdaterTest(unittest.TestCase):
         code, out, calls = self._run_update_cli(rel, blobs)
         self.assertEqual(code, 0)
         command, seen = calls[0]
-        self.assertEqual(command[:2], ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update"])
+        self.assertEqual(command[:2], ["/usr/bin/sudo", "/usr/lib/aur-auto-scanner/install-update"])
         for part in ("Installed version : 1.0.0", "version 1.1.0", "Downloading", "valid", "install-update", "password"):
             self.assertIn(part, seen, part)
         self.assertIn("Done: version 1.1.0 is installed", out)
@@ -1984,11 +1952,11 @@ class UpdaterTest(unittest.TestCase):
         # it really starts: no PySide6 and nothing from the environment needed (source mode: nothing newer)
         stub = cmd[3].replace("sys.exit(main(sys.argv[2:]))", "print(main.__module__)")
         p = subprocess.run([cmd[0], "-I", "-c", stub, cmd[4]], capture_output=True, text=True, cwd="/")
-        self.assertEqual(p.stdout.strip(), "cachy_sec.update_cli", p.stderr)
+        self.assertEqual(p.stdout.strip(), "aur_auto_scanner.update_cli", p.stderr)
 
     def test_relaunch_keeps_the_session_variables_without_putting_values_on_the_command_line(self):
         env = {"XDG_CONFIG_HOME": "/x/cfg", "https_proxy": "http://user:secret@proxy", "PYTHONPATH": "/bad",
-               "CACHY_SEC_SUPERVISED": "1"}
+               "AUR_AUTO_SCANNER_SUPERVISED": "1"}
         with mock.patch.dict(os.environ, env), mock.patch.object(updater.shutil, "which", return_value="/usr/bin/systemd-run"), \
              mock.patch.object(updater.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
             self.assertTrue(updater.relaunch())
@@ -1998,83 +1966,40 @@ class UpdaterTest(unittest.TestCase):
         self.assertNotIn("secret", " ".join(cmd))
         self.assertEqual(given["https_proxy"], env["https_proxy"])
         self.assertNotIn("PYTHONPATH", given)
-        self.assertNotIn("CACHY_SEC_SUPERVISED", given)
+        self.assertNotIn("AUR_AUTO_SCANNER_SUPERVISED", given)
 
-    def test_modes_and_what_an_update_must_be_newer_than(self):
-        updates = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
-        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}), \
-             mock.patch.object(updater, "installed_package_version", return_value="0.1.20"):
-            for where, version, expected, compare in (
-                    ("/usr/lib/cachy-security-scanner/cachy_sec/updater.py", "0.2.0", "package", "0.2.0"),
-                    (str(updates / "0.2.0" / "cachy_sec" / "updater.py"), "0.2.0", "bridge", "0.1.20"),
-                    ("/home/x/src/cachy_sec/updater.py", "0.2.0", "source", "0.2.0"),
-                    ("/usr/lib/cachy-security-scanner/cachy_sec/updater.py", "0.0.0", "source", "0.0.0")):
-                with mock.patch.object(updater, "__file__", where), mock.patch.object(updater, "__version__", version):
-                    self.assertEqual((updater.mode(), updater.current_version()), (expected, compare), where)
-        # the old package is behind the very release that is running: it must still be offered
-        with mock.patch.object(updater, "mode", return_value="bridge"), \
-             mock.patch.object(updater, "installed_package_version", return_value="0.1.20"), \
-             mock.patch.object(updater, "latest_release", return_value=updater.Release("0.2.0", {})), \
-             mock.patch.object(updater, "__version__", "0.2.0"):
-            self.assertEqual(updater.check_available(), ("available", "0.2.0"))
+    def test_modes(self):
+        for where, version, expected in (("/usr/lib/aur-auto-scanner/aur_auto_scanner/updater.py", "0.3.0", "package"),
+                                         ("/home/x/src/aur_auto_scanner/updater.py", "0.3.0", "source"),
+                                         ("/usr/lib/aur-auto-scanner/aur_auto_scanner/updater.py", "0.0.0", "source")):
+            with mock.patch.object(updater, "__file__", where), mock.patch.object(updater, "__version__", version):
+                self.assertEqual(updater.mode(), expected, where)
 
     def test_restart_only_after_the_transaction_changed_the_package(self):
         lock = Path(self.tmp.name) / "db.lck"
-        marker = Path(self.tmp.name) / "new-package"
-        marker.touch()
-        with mock.patch.object(updater, "DB_LOCK", lock), mock.patch.object(updater, "__version__", "0.2.0"), \
-             mock.patch.object(updater, "HELPER", str(marker)), mock.patch.object(updater, "LAUNCHER", str(marker)), \
-             mock.patch.object(updater, "installed_package_version") as installed, \
-             mock.patch.object(updater, "mode") as mode:
-            mode.return_value, installed.return_value = "package", "0.3.0"
-            self.assertEqual(updater.installed_changed("0.2.0"), "0.3.0")
-            self.assertIsNone(updater.installed_changed("0.3.0"))
+        with mock.patch.object(updater, "DB_LOCK", lock), mock.patch.object(updater, "installed_package_version") as installed, \
+             mock.patch.object(updater, "mode", return_value="package"):
+            installed.return_value = "0.4.0"
+            self.assertEqual(updater.installed_changed("0.3.0"), "0.4.0")
+            self.assertIsNone(updater.installed_changed("0.4.0"))
             lock.touch()
-            self.assertIsNone(updater.installed_changed("0.2.0"))  # pacman still runs
-            lock.unlink()
-            mode.return_value = "bridge"
-            installed.return_value = "0.1.20"
-            self.assertIsNone(updater.installed_changed("0.1.20"))
-            installed.return_value = "0.2.0"
-            self.assertEqual(updater.installed_changed("0.1.20"), "0.2.0")
-            marker.unlink()  # a package of the old kind would only start this code again
-            self.assertIsNone(updater.installed_changed("0.1.20"))
+            self.assertIsNone(updater.installed_changed("0.3.0"))  # pacman still runs
 
     def test_installed_package_version_strips_the_release_number(self):
-        for code, out, expected in ((0, "cachy-security-scanner 0.0.2-1\n", "0.0.2"), (1, "", None)):
+        for code, out, expected in ((0, "aur-auto-scanner 0.0.2-1\n", "0.0.2"), (1, "", None)):
             with mock.patch.object(updater.subprocess, "run", return_value=mock.Mock(returncode=code, stdout=out)):
                 self.assertEqual(updater.installed_package_version(), expected)
 
-    def test_commands_for_package_and_bridge(self):
-        pkg, sig = Path("/tmp/p"), Path("/tmp/s")
-        with mock.patch.object(updater, "mode", return_value="package"):
-            self.assertEqual(updater.install_command(pkg, sig),
-                             ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
-        with mock.patch.object(updater, "mode", return_value="bridge"):
-            cmd = updater.install_command(pkg, sig)
-        self.assertEqual(cmd[:4], ["/usr/bin/sudo", "/usr/bin/python", "-I", "-c"])
-        self.assertEqual(cmd[-2:], ["/tmp/p", "/tmp/s"])
-        self.assertIn("def verify", cmd[4])
+    def test_the_install_command_reaches_the_terminal_as_arguments(self):
+        cmd = updater.install_command(Path("/tmp/p"), Path("/tmp/s"))
+        self.assertEqual(cmd, ["/usr/bin/sudo", "/usr/lib/aur-auto-scanner/install-update", "/tmp/p", "/tmp/s"])
         with mock.patch.object(terminal, "find_terminal", return_value=("/usr/bin/konsole", ["-e"])):
             argv = terminal.update_command(cmd)
         self.assertEqual(argv[:4], ["/usr/bin/konsole", "-e", "bash", "-c"])
         self.assertEqual(argv[-len(cmd):], cmd)  # passed as arguments, never part of the script
-        self.assertEqual(update_cli.shown_command(cmd),
-                         '/usr/bin/sudo /usr/bin/python -I -c "<text of install_update.py>" /tmp/p /tmp/s')
-        self.assertEqual(update_cli.shown_command(["/usr/bin/sudo", "/usr/lib/x/install-update", "/tmp/a b", "/tmp/s"]),
-                         "/usr/bin/sudo /usr/lib/x/install-update '/tmp/a b' /tmp/s")
         shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "printf", "[%s]\\n", "a b"],
                                input="\n", capture_output=True, text=True, check=True).stdout
         self.assertIn("[a b]", shown)
-
-    def test_old_download_folder_is_removed_only_by_the_installed_package(self):
-        folder = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
-        folder.mkdir(parents=True)
-        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}):
-            for kind, remains in (("bridge", True), ("source", True), ("package", False)):
-                with mock.patch.object(updater, "mode", return_value=kind):
-                    updater.cleanup_leftover()
-                self.assertEqual(folder.exists(), remains, kind)
 
     def test_hosts(self):
         self.assertTrue(updater._host_ok("https://objects.githubusercontent.com/x"))
@@ -2082,14 +2007,69 @@ class UpdaterTest(unittest.TestCase):
         self.assertFalse(updater._host_ok("http://github.com/x"))
 
 
-class ReleaseWorkflowTest(unittest.TestCase):
-    def test_pre_releases_get_no_archive_for_old_installations(self):
-        """Old updaters know no opt-in; they only see releases with the archive."""
-        text = (Path(__file__).parent.parent / ".github" / "workflows" / "release.yml").read_text()
-        self.assertIn("PRERELEASE: ${{ github.event.release.prerelease }}", text)
-        archive_uploads = [ln.strip() for ln in text.splitlines() if "upload dist/cachy-security-scanner-*.tar.gz" in ln]
-        self.assertEqual(len(archive_uploads), 1)
-        self.assertTrue(archive_uploads[0].startswith("false/v0.2.*)"), archive_uploads)
+class MigrationTest(unittest.TestCase):
+    """What versions before 0.3.0 kept under the old name is taken over."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(tmp.name)
+        env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": f"{self.t}/config", "XDG_DATA_HOME": f"{self.t}/data",
+                                           "XDG_CACHE_HOME": f"{self.t}/cache", "XDG_CONFIG_DIRS": f"{self.t}/xdg",
+                                           "XDG_RUNTIME_DIR": f"{self.t}"})
+        env.start()
+        self.addCleanup(env.stop)
+        system = self.t / "xdg" / "autostart" / autostart.NAME
+        system.parent.mkdir(parents=True)
+        system.write_text("[Desktop Entry]\n")
+
+    def _write(self, path, text="x"):
+        p = self.t / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        return p
+
+    def test_settings_history_and_cache_move_and_downloaded_code_does_not(self):
+        self._write("config/cachy-security-scanner/settings.json", "{}")
+        self._write("data/cachy-security-scanner/history/a.json")
+        self._write("data/cachy-security-scanner/updates/0.1.0/code.py")
+        self._write("cache/cachy-security-scanner/list.json", "old")
+        self._write("cache/cachy-security-scanner/kept.json", "old")
+        self._write("cache/aur-auto-scanner/kept.json", "new")  # never overwritten
+        self.assertEqual(migrate.migrate(), [])
+        self.assertTrue((self.t / "config/aur-auto-scanner/settings.json").is_file())
+        self.assertTrue((self.t / "data/aur-auto-scanner/history/a.json").is_file())
+        self.assertFalse((self.t / "data/aur-auto-scanner/updates").exists())
+        self.assertEqual((self.t / "cache/aur-auto-scanner/list.json").read_text(), "old")
+        self.assertEqual((self.t / "cache/aur-auto-scanner/kept.json").read_text(), "new")
+        self.assertFalse((self.t / "data/cachy-security-scanner").exists())
+        self.assertEqual(migrate.migrate(), [])  # nothing left to do
+
+    def test_the_autostart_choice_is_kept(self):
+        for hidden in (True, False):
+            autostart.user_file().unlink(missing_ok=True)
+            old = self._write("config/autostart/cachy-security-scanner.desktop",
+                              "[Desktop Entry]\nHidden=true\n" if hidden else "[Desktop Entry]\n")
+            self.assertEqual(migrate.migrate(), [])
+            self.assertFalse(old.exists())
+            self.assertEqual(autostart.is_enabled(), not hidden)
+
+    def test_the_old_app_and_the_new_one_never_run_together(self):
+        old = self.t / "cachy-security-scanner.lock"
+        held = singleton.acquire(old)  # the old version runs
+        self.addCleanup(singleton.release)
+        self.assertIsNone(singleton.acquire())
+        held.close()
+        self.assertIsNotNone(singleton.acquire())
+        self.assertIsNone(singleton.acquire(old))  # and now the old one cannot start
+
+    def test_reset_also_deletes_what_is_left_under_the_old_name(self):
+        self._write("data/cachy-security-scanner/left.txt")
+        self._write("config/autostart/cachy-security-scanner.desktop")
+        self.assertIn("data/cachy-security-scanner", reset.commands())
+        self.assertEqual(reset.perform(), [])
+        self.assertFalse((self.t / "data/cachy-security-scanner").exists())
+        self.assertFalse((self.t / "config/autostart/cachy-security-scanner.desktop").exists())
 
 
 class ReleaseLineGuardTest(unittest.TestCase):
@@ -2112,16 +2092,19 @@ class ReleaseLineGuardTest(unittest.TestCase):
         self.assertTrue(check("v0.3.0-rc1", (0, 3), ["v0.2.9"])[0])
 
     def test_the_stepping_release_must_be_published_and_complete(self):
-        assets = [{"name": n} for n in self.guard.ASSETS]
+        assets = [{"name": n} for n in self.guard.OLD_NAME_ASSETS]
         self.assertEqual(self.guard.unpublished("v0.2.9", {"assets": assets}), "")
         for info in ({"assets": assets, "isPrerelease": True}, {"assets": assets, "isDraft": True}, {"assets": []},
                      {"assets": assets[:1]}):
             self.assertTrue(self.guard.unpublished("v0.2.9", info), info)
-        from cachy_sec import updater
+        from aur_auto_scanner import updater
         self.assertEqual(self.guard.ASSETS, (updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET))
+        old = [{"name": n} for n in self.guard.OLD_NAME_ASSETS]  # the stepping release of 0.2 has the old name
+        self.assertEqual(self.guard.unpublished("v0.2.9", {"assets": old}), "")
+        self.assertTrue(self.guard.unpublished("v0.3.9", {"assets": old}))
 
     def test_the_guard_reads_the_real_constant(self):
-        from cachy_sec import install_update
+        from aur_auto_scanner import install_update
         source = Path(install_update.__file__).read_text()
         self.assertEqual(self.guard.max_line(source), install_update.MAX_LINE)
 
@@ -2133,10 +2116,10 @@ class BootstrapTest(unittest.TestCase):
 
     def test_isolation_ignores_planted_modules(self):
         with tempfile.TemporaryDirectory() as d:
-            Path(d, "cachy_sec").mkdir()
-            Path(d, "cachy_sec", "__init__.py").write_text("raise SystemExit('planted')")
+            Path(d, "aur_auto_scanner").mkdir()
+            Path(d, "aur_auto_scanner", "__init__.py").write_text("raise SystemExit('planted')")
             real = str(Path(__file__).parent.parent / "src")
-            code = "import sys; sys.path.insert(0, sys.argv[1]); import cachy_sec; print(cachy_sec.__file__)"
+            code = "import sys; sys.path.insert(0, sys.argv[1]); import aur_auto_scanner; print(aur_auto_scanner.__file__)"
             p = subprocess.run([sys.executable, "-I", "-c", code, real], cwd=d, env=dict(os.environ, PYTHONPATH=d),
                                capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -2151,7 +2134,7 @@ class BootstrapTest(unittest.TestCase):
 
         code, run, crash = run_with(75, 0)
         self.assertEqual((code, run.call_count, crash.called), (0, 2, False))
-        self.assertEqual(run.call_args.kwargs["env"]["CACHY_SEC_SUPERVISED"], "2")
+        self.assertEqual(run.call_args.kwargs["env"]["AUR_AUTO_SCANNER_SUPERVISED"], "2")
         for crash_code in (1, -6, -11):  # error, abort (e.g. Qt), segmentation fault
             self.assertTrue(run_with(crash_code)[2].called, crash_code)
         for quiet in (0, 3, -1, -2, -15):  # normal end, no tray, logout / Ctrl+C / kill
@@ -2161,7 +2144,7 @@ class BootstrapTest(unittest.TestCase):
 class StatusIconTests(unittest.TestCase):
     def test_every_history_status_has_its_own_icon_file(self):
         from pathlib import Path
-        from cachy_sec import icons
+        from aur_auto_scanner import icons
         self.assertEqual(len(set(icons.FOR_STATUS.values())), len(icons.FOR_STATUS))
         for status in icons.FOR_STATUS:
             self.assertTrue(Path(icons.for_status(status)).is_file(), status)
@@ -2170,8 +2153,8 @@ class StatusIconTests(unittest.TestCase):
 
 class ReportIconStatusTests(unittest.TestCase):
     def test_tray_status_distinguishes_warning_critical_error_clean_skipped(self):
-        from cachy_sec import engine
-        from cachy_sec.scanners.base import CLEAN, CRITICAL, ERROR, WARNING, Finding, ScanResult
+        from aur_auto_scanner import engine
+        from aur_auto_scanner.scanners.base import CLEAN, CRITICAL, ERROR, WARNING, Finding, ScanResult
         f = lambda sev: [Finding(sev, "t", "s")]
         R = engine.Report
         self.assertEqual(R([ScanResult("a", CLEAN)]).icon_status, "clean")
@@ -2201,13 +2184,13 @@ class BinaryBackgroundTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _run(self, rc, out="found: x\n"):
-        from cachy_sec.scanners import clamd
-        with mock.patch("cachy_sec.scanners.clamd.available", return_value=True), \
+        from aur_auto_scanner.scanners import clamd
+        with mock.patch("aur_auto_scanner.scanners.clamd.available", return_value=True), \
                 mock.patch("subprocess.Popen", return_value=_fake_proc(rc, out)) as run:
             return clamd.run_background([self.tmp.name], True), run
 
     def test_results_map_to_states_and_history_status(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         for rc, state, status in ((0, "clean", "clean"), (1, "threats", "critical"), (2, "error", "error")):
             (got, _), _run = self._run(rc)
             self.assertEqual(got, state)
@@ -2216,7 +2199,7 @@ class BinaryBackgroundTests(unittest.TestCase):
                 p.unlink()
 
     def test_background_scan_with_unreadable_files_is_clean(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         (state, msg), _ = self._run(2, "/usr/bin/cupsd: Failed to open file\nInfected files: 0\nTotal errors: 16\n")
         self.assertEqual(state, "clean")
         self.assertIn("16", msg)
@@ -2225,15 +2208,15 @@ class BinaryBackgroundTests(unittest.TestCase):
         self.assertIn("unreadable", e.summary)
 
     def test_history_shows_the_trigger_of_a_scheduled_binary_scan(self):
-        from cachy_sec import history
-        from cachy_sec.scanners import clamd
-        with mock.patch("cachy_sec.scanners.clamd.available", return_value=True), \
+        from aur_auto_scanner import history
+        from aur_auto_scanner.scanners import clamd
+        with mock.patch("aur_auto_scanner.scanners.clamd.available", return_value=True), \
                 mock.patch("subprocess.Popen", return_value=_fake_proc(0, "")):
             clamd.run_background([self.tmp.name], True, "package change")
         self.assertEqual(history.list_entries()[0].trigger, "package change")
 
     def test_low_priority_prefix_and_last_scan_marker(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         self.assertIsNone(clamd.seconds_since_last_scan())
         _, run = self._run(0)
         cmd = run.call_args.args[0]
@@ -2242,7 +2225,7 @@ class BinaryBackgroundTests(unittest.TestCase):
         self.assertLess(clamd.seconds_since_last_scan(), 5)
 
     def test_a_failed_scan_does_not_count_as_success(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         self._run(2)
         self.assertIsNotNone(clamd.seconds_since_last_scan())
         self.assertIsNone(clamd.seconds_since_last_success())
@@ -2250,8 +2233,8 @@ class BinaryBackgroundTests(unittest.TestCase):
         self.assertIsNotNone(clamd.seconds_since_last_success())
 
     def test_a_running_scan_can_be_cancelled_and_is_not_an_error(self):
-        from cachy_sec import history
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner import history
+        from aur_auto_scanner.scanners import clamd
         self.assertFalse(clamd.cancel_background())  # nothing running
         proc = mock.Mock(returncode=-15)
         proc.poll.return_value = None  # running
@@ -2261,7 +2244,7 @@ class BinaryBackgroundTests(unittest.TestCase):
             proc.terminate.assert_called_once()
             return "partial output", None
         proc.communicate.side_effect = communicate
-        with mock.patch("cachy_sec.scanners.clamd.available", return_value=True), mock.patch("subprocess.Popen", return_value=proc):
+        with mock.patch("aur_auto_scanner.scanners.clamd.available", return_value=True), mock.patch("subprocess.Popen", return_value=proc):
             state, msg = clamd.run_background([self.tmp.name], True, "package change")
         self.assertEqual(state, "cancelled")
         e = history.list_entries()[0]
@@ -2271,15 +2254,15 @@ class BinaryBackgroundTests(unittest.TestCase):
         self.assertFalse(clamd.background_running())
 
     def test_without_existing_paths_nothing_runs(self):
-        from cachy_sec.scanners import clamd
-        with mock.patch("cachy_sec.scanners.clamd.available", return_value=True), mock.patch("subprocess.Popen") as run:
+        from aur_auto_scanner.scanners import clamd
+        with mock.patch("aur_auto_scanner.scanners.clamd.available", return_value=True), mock.patch("subprocess.Popen") as run:
             self.assertEqual(clamd.run_background(["/nonexistent/x"], True)[0], "unavailable")
             run.assert_not_called()
 
 
 class UpdateCheckTest(unittest.TestCase):
     def test_check_reports_available_current_and_errors(self):
-        from cachy_sec import updater
+        from aur_auto_scanner import updater
         rel = updater.Release("99.0.0", {})
         with mock.patch.object(updater, "mode", return_value="package"):
             with mock.patch.object(updater, "latest_release", return_value=rel):
@@ -2295,10 +2278,10 @@ class UpdateCheckTest(unittest.TestCase):
 
 class DocsUrlTests(unittest.TestCase):
     def test_help_links_point_at_the_tag_of_the_running_version(self):
-        from cachy_sec import updater
+        from aur_auto_scanner import updater
         with mock.patch.object(updater, "__version__", "1.2.3"):
             self.assertEqual(updater.docs_url("settings.md"),
-                             "https://github.com/ruepp-jenkins/cachyos-security-scanner/blob/v1.2.3/docs/settings.md")
+                             "https://github.com/ruepp-jenkins/aur-auto-scanner/blob/v1.2.3/docs/settings.md")
         with mock.patch.object(updater, "__version__", "0.0.0"):
             self.assertIn("/blob/master/docs/README.md", updater.docs_url())
 
@@ -2310,10 +2293,10 @@ if __name__ == "__main__":
 class ReportLinkTest(unittest.TestCase):
     def test_links_use_the_issue_form_fields_and_are_prefilled(self):
         from urllib.parse import parse_qs, urlparse
-        from cachy_sec import report
+        from aur_auto_scanner import report
         u = urlparse(report.false_positive_url("heidisql", "1:12.22-1", ["DEEP-001", "X-1"]))
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        self.assertEqual((u.scheme, u.netloc, u.path), ("https", "github.com", "/ruepp-jenkins/cachyos-security-scanner/issues/new"))
+        self.assertEqual((u.scheme, u.netloc, u.path), ("https", "github.com", "/ruepp-jenkins/aur-auto-scanner/issues/new"))
         self.assertEqual((q["template"], q["package"], q["version"], q["codes"]),
                          ("false-positive.yml", "heidisql", "1:12.22-1", "DEEP-001, X-1"))
         q = {k: v[0] for k, v in parse_qs(urlparse(report.blocklist_url("evil-bin", "1.2-1")).query).items()}
@@ -2322,14 +2305,14 @@ class ReportLinkTest(unittest.TestCase):
         self.assertTrue(report.blocklist_url().startswith(report.NEW_ISSUE + "?template=blocklist.yml&environment="))
 
     def test_untrusted_values_are_cleaned_and_limited(self):
-        from cachy_sec import report
+        from aur_auto_scanner import report
         url = report.false_positive_url("a\nb&evil=1", "x" * 5000, [])
         self.assertNotIn("\n", url)
         self.assertNotIn("&evil=1", url)  # the ampersand is encoded, so it cannot add a parameter
         self.assertLess(len(url), 1000)
 
     def test_every_prefilled_field_exists_in_its_template(self):
-        from cachy_sec import report
+        from aur_auto_scanner import report
         root = Path(__file__).resolve().parent.parent / ".github" / "ISSUE_TEMPLATE"
         for tmpl, url in (("false-positive.yml", report.false_positive_url("p", "1", ["C"])),
                           ("blocklist.yml", report.blocklist_url("p", "1")), ("bug.yml", report.bug_url())):
@@ -2341,7 +2324,7 @@ class ReportLinkTest(unittest.TestCase):
 
     def test_every_report_carries_the_versions_but_no_paths(self):
         from urllib.parse import parse_qs, urlparse
-        from cachy_sec import about, report
+        from aur_auto_scanner import about, report
         self.addCleanup(report.set_environment, "")
         home = str(Path.home())
         sections = [(about.PROGRAM, [("Version", "1.2.3"), ("Location", home + "/x"), ("Python", "3.14")]),
@@ -2362,7 +2345,7 @@ class ReportLinkTest(unittest.TestCase):
         self.assertIn("Python", report.environment())  # nothing collected yet: the basics
 
     def test_history_entry_names_the_first_package(self):
-        from cachy_sec import history
+        from aur_auto_scanner import history
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "x.json"
             p.write_text(json.dumps({"results": [{"findings": [
@@ -2374,7 +2357,7 @@ class ReportLinkTest(unittest.TestCase):
 
 class AurHelperTest(unittest.TestCase):
     def test_parse_keepsrc_reads_the_json_of_yay(self):
-        from cachy_sec import helpers
+        from aur_auto_scanner import helpers
         self.assertIs(helpers.parse_keepsrc('{"aururl": "x", "keepSrc": true}'), True)
         self.assertIs(helpers.parse_keepsrc('noise\n{"keepSrc": false}\n'), False)
         self.assertIsNone(helpers.parse_keepsrc('{"other": 1}'))
@@ -2382,28 +2365,28 @@ class AurHelperTest(unittest.TestCase):
         self.assertIsNone(helpers.parse_keepsrc('{"keepSrc": "yes"}'))
 
     def test_inspect_finds_helpers_and_reads_the_yay_setting(self):
-        from cachy_sec import helpers
+        from aur_auto_scanner import helpers
         have = {"paru", "yay"}
-        with mock.patch("cachy_sec.helpers.shutil.which", side_effect=lambda n: "/usr/bin/" + n if n in have else None), \
-             mock.patch("cachy_sec.helpers.run", return_value=(0, '{"keepSrc": false}')) as run:
+        with mock.patch("aur_auto_scanner.helpers.shutil.which", side_effect=lambda n: "/usr/bin/" + n if n in have else None), \
+             mock.patch("aur_auto_scanner.helpers.run", return_value=(0, '{"keepSrc": false}')) as run:
             info = helpers.inspect()
         run.assert_called_once_with(["yay", "-P", "-g"], 30)
         self.assertEqual((info.found, info.others, info.paru, info.yay_needs_setting), (["paru", "yay"], ["yay"], True, True))
-        with mock.patch("cachy_sec.helpers.shutil.which", side_effect=lambda n: "/usr/bin/paru" if n == "paru" else None):
+        with mock.patch("aur_auto_scanner.helpers.shutil.which", side_effect=lambda n: "/usr/bin/paru" if n == "paru" else None):
             info = helpers.inspect()
         self.assertEqual((info.others, info.yay_needs_setting, info.yay_keepsrc), ([], False, None))  # nothing to warn about
 
     def test_enable_runs_the_command_and_checks_the_result(self):
-        from cachy_sec import helpers
+        from aur_auto_scanner import helpers
         calls = []
 
         def fake(cmd, timeout=600, low_priority=False):
             calls.append(cmd)
             return 0, '{"keepSrc": true}' if cmd == ["yay", "-P", "-g"] else ""
 
-        with mock.patch("cachy_sec.helpers.run", side_effect=fake):
+        with mock.patch("aur_auto_scanner.helpers.run", side_effect=fake):
             ok, _ = helpers.enable_yay_keepsrc()
         self.assertTrue(ok)
         self.assertEqual(calls, [["yay", "--keepsrc", "--save"], ["yay", "-P", "-g"]])
-        with mock.patch("cachy_sec.helpers.run", return_value=(1, "error: boom")):
+        with mock.patch("aur_auto_scanner.helpers.run", return_value=(1, "error: boom")):
             self.assertEqual(helpers.enable_yay_keepsrc(), (False, "error: boom"))

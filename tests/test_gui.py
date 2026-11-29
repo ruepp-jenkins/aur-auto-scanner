@@ -23,13 +23,13 @@ except ImportError:
     HAVE_QT = False
 
 if HAVE_QT:
-    from cachy_sec import app as appmod, engine, helpers, history, ignores, notify, settings as st
-    from cachy_sec.findings_dialog import FindingsDialog
-    from cachy_sec.history_dialog import HistoryDialog
-    from cachy_sec.options_dialog import OptionsDialog
-    from cachy_sec.settings_dialog import SettingsDialog
-    from cachy_sec.scanners import aur_malware_check, aur_scan, blocklist
-    from cachy_sec.scanners.base import CLEAN, WARNING, Finding, ScanResult
+    from aur_auto_scanner import app as appmod, engine, helpers, history, ignores, notify, settings as st
+    from aur_auto_scanner.findings_dialog import FindingsDialog
+    from aur_auto_scanner.history_dialog import HistoryDialog
+    from aur_auto_scanner.options_dialog import OptionsDialog
+    from aur_auto_scanner.settings_dialog import SettingsDialog
+    from aur_auto_scanner.scanners import aur_malware_check, aur_scan, blocklist
+    from aur_auto_scanner.scanners.base import CLEAN, WARNING, Finding, ScanResult
 
 
 def pump(until, limit=10.0):
@@ -86,7 +86,7 @@ class GuiTest(unittest.TestCase):
 
     def test_scan_postponed_by_gaming_is_caught_up(self):
         tray = self._tray()
-        gaming = mock.patch("cachy_sec.gaming.gaming_active", return_value=True)
+        gaming = mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=True)
         gaming.start()
         tray.scan(manual=False, trigger="package change")
         pump(lambda: not tray.busy)
@@ -95,7 +95,7 @@ class GuiTest(unittest.TestCase):
         tray._run_deferred()  # still playing: it keeps waiting
         self.assertFalse(tray.busy)
         gaming.stop()
-        with mock.patch("cachy_sec.gaming.gaming_active", return_value=False):
+        with mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=False):
             tray._run_deferred()
             pump(lambda: not tray.busy and not tray.deferred.items)
         self.assertIn("aur_malware_check", self.ran)
@@ -103,7 +103,7 @@ class GuiTest(unittest.TestCase):
 
     def test_scan_runs_during_a_game_after_the_limit(self):
         tray = self._tray()
-        with mock.patch("cachy_sec.gaming.gaming_active", return_value=True):
+        with mock.patch("aur_auto_scanner.gaming.gaming_active", return_value=True):
             tray.scan(manual=False, trigger="package change")
             pump(lambda: not tray.busy)
             tray.deferred.items["packages"]["since"] -= appmod.deferred.MAX_WAIT_S
@@ -113,8 +113,8 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(tray.deferred.items, {})
 
     def test_downloading_missing_packages_asks_first(self):
-        from cachy_sec import fetch_confirm
-        from cachy_sec.tour_dialog import TourDialog
+        from aur_auto_scanner import fetch_confirm
+        from aur_auto_scanner.tour_dialog import TourDialog
         s = st.Settings(use_aur_scan=True)
         for box_of in (lambda: self._track(SettingsDialog(s)).b_fetch,
                        lambda: self._track(TourDialog(s)).fetch_missing):
@@ -168,7 +168,7 @@ class GuiTest(unittest.TestCase):
 
     def test_reset_asks_and_quits_only_when_confirmed_and_idle(self):
         from PySide6.QtWidgets import QMessageBox
-        from cachy_sec import reset_confirm
+        from aur_auto_scanner import reset_confirm
         tray = self._tray()
         with mock.patch.object(appmod.QApplication, "exit") as leave:
             tray.open_settings()
@@ -195,7 +195,7 @@ class GuiTest(unittest.TestCase):
 
     def test_reset_dialog_offers_the_commands_and_deletes_only_on_its_button(self):
         from PySide6.QtGui import QGuiApplication
-        from cachy_sec import reset, reset_confirm
+        from aur_auto_scanner import reset, reset_confirm
         d = self._track(reset_confirm.ResetDialog())
         self.assertTrue(d.commands.isReadOnly())
         self.assertIn("rm -rf -- ", d.commands.toPlainText())
@@ -370,17 +370,6 @@ class GuiTest(unittest.TestCase):
         leave.assert_called_once_with(0)
         self.assertTrue(tray.relaunch_requested)
 
-    def test_bridge_mode_looks_for_the_package_even_with_checks_off(self):
-        tray = self._tray()
-        tray.settings.auto_update = False
-        with mock.patch.object(appmod.updater, "check_available", return_value=("current", "x")) as check:
-            tray.check_update(manual=False)
-            self.assertFalse(check.called)
-            with mock.patch.object(appmod.updater, "mode", return_value="bridge"):
-                tray.check_update(manual=False)
-                pump(lambda: check.called and not tray._update_running, 5)
-        check.assert_called_once()
-
     def test_pre_releases_are_offered_only_after_opting_in(self):
         tray = self._tray()
         with mock.patch.object(appmod.updater, "check_available", return_value=("current", "x")) as check:
@@ -397,8 +386,7 @@ class GuiTest(unittest.TestCase):
     def test_changing_the_pre_release_choice_keeps_the_offer_correct(self):
         tray = self._tray()
         tray.settings.auto_update = False
-        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
-             mock.patch.object(appmod.updater, "check_available", return_value=("available", "0.2.1")) as check:
+        with mock.patch.object(appmod.updater, "check_available", return_value=("available", "0.2.1")) as check:
             tray._update_done("available", "0.2.3")  # found by a manual check
             tray._prereleases_changed()
             pump(lambda: check.called and not tray._update_running, 5)
@@ -492,7 +480,7 @@ class GuiTest(unittest.TestCase):
         self.assertIsNotNone(tray.helper_dlg)
 
     def test_tour_recommendations_apply_only_when_confirmed(self):
-        from cachy_sec import tour_dialog
+        from aur_auto_scanner import tour_dialog
         d = self._track(tour_dialog.TourDialog(st.Settings(use_aur_scan=False, use_false_positive_list=False)))
         with mock.patch.object(d, "_confirm", return_value=False):
             d.recommend("aur_scan")
@@ -510,7 +498,7 @@ class GuiTest(unittest.TestCase):
                 self.assertIsInstance(value, type(getattr(st.Settings(), key)), f"{which}: {key}")
 
     def test_tour_pages_and_buttons(self):
-        from cachy_sec import tour_dialog
+        from aur_auto_scanner import tour_dialog
         d = self._track(tour_dialog.TourDialog(st.Settings(), scans_wait=True))
         d.show()
         self.assertFalse(d.close_btn.isVisible())
@@ -567,10 +555,10 @@ class GuiTest(unittest.TestCase):
         d = self._track(SettingsDialog(st.Settings()))
         help_btn = d.findChild(QDialogButtonBox).button(QDialogButtonBox.Help)
         self.assertIsNotNone(help_btn)
-        with mock.patch("cachy_sec.settings_dialog.QDesktopServices.openUrl") as open_url:
+        with mock.patch("aur_auto_scanner.settings_dialog.QDesktopServices.openUrl") as open_url:
             help_btn.click()
         url = open_url.call_args[0][0].toString()
-        self.assertTrue(url.startswith("https://github.com/ruepp-jenkins/cachyos-security-scanner/"))
+        self.assertTrue(url.startswith("https://github.com/ruepp-jenkins/aur-auto-scanner/"))
         self.assertTrue(url.endswith("/docs/settings.md"))
 
     def test_scanner_options_dialog_validates_and_returns_the_values(self):
@@ -602,7 +590,7 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(a.widgets["aur_scan_fail_on"].currentText(), "high")
 
     def test_a_newer_trigger_cancels_the_running_binary_scan_and_restarts_it(self):
-        from cachy_sec.scanners import clamd
+        from aur_auto_scanner.scanners import clamd
         tray = self._tray()
         started = []
         with mock.patch.object(clamd, "available", return_value=True), \
@@ -622,9 +610,9 @@ class GuiTest(unittest.TestCase):
 
     def test_tray_shows_the_scanning_icon_while_any_scan_runs(self):
         tray = self._tray()
-        tray._idle_tip = "CachyOS Security Scanner – all clear"
+        tray._idle_tip = "AUR Auto Scanner – all clear"
         tray._refresh_tray()
-        self.assertEqual(tray.tray.toolTip(), "CachyOS Security Scanner – all clear")
+        self.assertEqual(tray.tray.toolTip(), "AUR Auto Scanner – all clear")
         tray.busy = True
         tray._refresh_tray()
         self.assertIn("scanning", tray.tray.toolTip())
@@ -634,7 +622,7 @@ class GuiTest(unittest.TestCase):
         self.assertIn("binary scan running", tray.tray.toolTip())
         tray.binary_busy = False
         tray._refresh_tray()
-        self.assertEqual(tray.tray.toolTip(), "CachyOS Security Scanner – all clear")
+        self.assertEqual(tray.tray.toolTip(), "AUR Auto Scanner – all clear")
 
     def test_dialogs_do_not_shadow_qt_attributes(self):
         finding = Finding(WARNING, "t", "s", package="p", version="1-1", rules=[("X-1", "title", 1)])
@@ -747,7 +735,7 @@ class GuiTest(unittest.TestCase):
 
     def test_about_paths_open_a_folder_never_a_file(self):
         from PySide6.QtCore import QUrl
-        from cachy_sec import about_dialog
+        from aur_auto_scanner import about_dialog
         with tempfile.TemporaryDirectory() as t:
             data = Path(t) / "data dir"
             (data / "campaigns").mkdir(parents=True)
@@ -777,7 +765,7 @@ class GuiTest(unittest.TestCase):
 
     def test_about_values_form_a_column_and_wrapped_lines_are_indented_further(self):
         from PySide6.QtGui import QFont
-        from cachy_sec import about_dialog
+        from aur_auto_scanner import about_dialog
         long = "/very/long/path/to/somewhere/" * 5
 
         def positions(view):
@@ -831,7 +819,7 @@ class GuiTest(unittest.TestCase):
             self.assertEqual([x.isEnabled() for x in opens], [True, True, False])  # a vanished folder disables its button
             ignores_ = [x for x in d.findChildren(QPushButton) if x.text() == "Ignore"]
             self.assertEqual([x.isEnabled() for x in ignores_], [True, False, True])  # unknown version: cannot be ignored
-            with mock.patch("cachy_sec.findings_dialog.opener.open_directory", return_value=(True, "codium")) as op:
+            with mock.patch("aur_auto_scanner.findings_dialog.opener.open_directory", return_value=(True, "codium")) as op:
                 opens[1].click()
                 opens[0].click()
             self.assertEqual([c.args for c in op.call_args_list], [(Path(b), "codium"), (Path(a), "codium")])
@@ -850,7 +838,7 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(Path(d.table.item(row, 0).data(Qt.UserRole)), chosen)
 
     def test_history_viewer_filter_threat_checkbox_and_single_selection(self):
-        from cachy_sec.scanners.base import CRITICAL, Finding
+        from aur_auto_scanner.scanners.base import CRITICAL, Finding
         history.record(engine.Report([ScanResult("alpha", CLEAN)]), "manual", time.time() - 50, 1)
         bad = ScanResult("beta", CRITICAL, findings=[Finding(CRITICAL, "evil", "beta", package="superpkg", detail="superpkg")])
         history.record(engine.Report([bad]), "manual", time.time(), 1)
@@ -866,7 +854,7 @@ class GuiTest(unittest.TestCase):
 
 
     def test_interval_edit_round_trips_and_picks_the_largest_exact_unit(self):
-        from cachy_sec.settings_dialog import IntervalEdit
+        from aur_auto_scanner.settings_dialog import IntervalEdit
         for minutes, shown in ((360, (6, "hours")), (7 * 24 * 60, (1, "weeks")), (90, (90, "minutes")), (2 * 1440, (2, "days"))):
             w = IntervalEdit(minutes, 15, 52 * 7 * 24 * 60)
             self.assertEqual((w.amount.value(), w.unit.currentText()), shown)
@@ -887,7 +875,7 @@ class GuiTest(unittest.TestCase):
         self.assertIsNotNone(first)
         tray.open_report()
         self.assertIs(tray.report_dlg, first)  # one window at a time
-        with mock.patch("cachy_sec.report_dialog.QDesktopServices.openUrl", return_value=True) as op:
+        with mock.patch("aur_auto_scanner.report_dialog.QDesktopServices.openUrl", return_value=True) as op:
             for b in first.buttons:
                 b.click()
         self.assertEqual(op.call_count, 3)  # every choice opens its form
@@ -896,8 +884,8 @@ class GuiTest(unittest.TestCase):
         self.assertIsNone(tray.report_dlg)
 
     def test_helper_dialog_offers_the_yay_setting_and_can_be_silenced(self):
-        from cachy_sec import helpers
-        from cachy_sec.helper_dialog import HelperDialog
+        from aur_auto_scanner import helpers
+        from aur_auto_scanner.helper_dialog import HelperDialog
         silenced = []
         d = self._track(HelperDialog(helpers.Info(["yay"], False), lambda: silenced.append(1),
                                      lambda: (True, "keepSrc is now on.")))
@@ -918,7 +906,7 @@ class GuiTest(unittest.TestCase):
         self.assertFalse(d3.enable_btn.isVisible())
 
     def test_tray_shows_the_helper_hint_only_for_other_helpers(self):
-        from cachy_sec import helpers
+        from aur_auto_scanner import helpers
         tray = self._tray()
         tray._helpers_checked(helpers.Info(["paru"], None))
         self.assertIsNone(tray.helper_dlg)  # paru only: nothing to say
@@ -928,22 +916,22 @@ class GuiTest(unittest.TestCase):
         self.assertIsNone(tray.helper_dlg)  # closing keeps the hint for the next start
 
     def test_report_buttons_are_tinted(self):
-        from cachy_sec.report_dialog import ReportDialog
+        from aur_auto_scanner.report_dialog import ReportDialog
         d = self._track(ReportDialog())
         self.assertIn("46, 160, 67", d.buttons[0].styleSheet())
         self.assertIn("218, 54, 51", d.buttons[1].styleSheet())
         self.assertEqual(d.buttons[2].styleSheet(), "")
 
     def test_report_dialog_offers_three_reports(self):
-        from cachy_sec.report_dialog import ReportDialog
+        from aur_auto_scanner.report_dialog import ReportDialog
         d = self._track(ReportDialog())
         self.assertEqual([b.text() for b in d.buttons], ["False positive", "Malicious package", "Program error"])
         d.show()
-        with mock.patch("cachy_sec.report_dialog.QDesktopServices.openUrl", return_value=True) as op:
+        with mock.patch("aur_auto_scanner.report_dialog.QDesktopServices.openUrl", return_value=True) as op:
             d.buttons[2].click()
         self.assertIn("template=bug.yml", op.call_args[0][0].toString())
         self.assertTrue(d.isVisible(), "the window stays open after opening the form")
-        with mock.patch("cachy_sec.report_dialog.QDesktopServices.openUrl", return_value=False):
+        with mock.patch("aur_auto_scanner.report_dialog.QDesktopServices.openUrl", return_value=False):
             d.buttons[0].click()
         self.assertIn("template=false-positive.yml", d.status.text())  # no browser: the link is shown instead
         self.assertGreaterEqual(d.width(), 600)
@@ -966,14 +954,14 @@ class GuiTest(unittest.TestCase):
 
     def test_binary_options_are_disabled_without_clamdscan(self):
         from unittest import mock as m
-        with m.patch("cachy_sec.settings_dialog.clamd.available", return_value=False):
+        with m.patch("aur_auto_scanner.settings_dialog.clamd.available", return_value=False):
             d = self._track(SettingsDialog(st.Settings(binary_on_start=True)))
         for w in (d.b_options, d.b_start, d.b_pkg, d.b_with, d.b_periodic, d.b_interval, d.b_low):
             self.assertFalse(w.isEnabled())
         self.assertTrue(d.result_settings().binary_on_start)  # the saved value survives
 
     def test_select_latest_jumps_to_the_matching_entry_and_clears_filters(self):
-        from cachy_sec.scanners.base import CRITICAL, Finding
+        from aur_auto_scanner.scanners.base import CRITICAL, Finding
         bad = ScanResult("beta", CRITICAL, findings=[Finding(CRITICAL, "evil", "beta", package="p")])
         history.record(engine.Report([bad]), "manual", time.time() - 100, 1)
         history.record(engine.Report([ScanResult("alpha", CLEAN)]), "manual", time.time(), 1)  # newer, clean

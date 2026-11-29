@@ -1,10 +1,12 @@
 # Maintainer: ruepp-jenkins <https://github.com/ruepp-jenkins>
-pkgname=cachy-security-scanner
+pkgname=aur-auto-scanner
 pkgver=0.0.0  # stamped from the release tag by scripts/set-version.sh
 pkgrel=1
 pkgdesc='Tray app that runs AUR malware checkers in the background and notifies on findings'
-url='https://github.com/ruepp-jenkins/cachyos-security-scanner'
+url='https://github.com/ruepp-jenkins/aur-auto-scanner'
 arch=('any')
+replaces=('cachy-security-scanner')  # the name before 0.3.0
+conflicts=('cachy-security-scanner')
 license=('MIT')
 depends=('python' 'git' 'openssh' 'pyside6' 'libnotify' 'pacman' 'sudo'
          'bubblewrap'  # sandbox for unpacking sources of packages that are in no helper cache
@@ -24,16 +26,18 @@ package() {
   cd "$srcdir/$pkgname"
   # Not into site-packages: the app is plain Python and must keep starting when the system's Python version changes.
   install -d "$pkgdir/usr/lib/$pkgname"
-  cp -r src/cachy_sec "$pkgdir/usr/lib/$pkgname/"
+  cp -r src/aur_auto_scanner "$pkgdir/usr/lib/$pkgname/"
   find "$pkgdir/usr/lib/$pkgname" -name __pycache__ -prune -exec rm -rf {} +
   find "$pkgdir/usr/lib/$pkgname" -type d -exec chmod 755 {} +
   find "$pkgdir/usr/lib/$pkgname" -type f -exec chmod 644 {} +
-  install -Dm755 src/cachy_sec/install_update.py "$pkgdir/usr/lib/$pkgname/install-update"
-  install -Dm755 data/cachy-security-scanner "$pkgdir/usr/bin/cachy-security-scanner"
+  install -Dm755 src/aur_auto_scanner/install_update.py "$pkgdir/usr/lib/$pkgname/install-update"
+  install -Dm755 data/aur-auto-scanner "$pkgdir/usr/bin/aur-auto-scanner"
+  # Until 0.4.0: autostart entries in home folders and the still running old version start the old name.
+  ln -s aur-auto-scanner "$pkgdir/usr/bin/cachy-security-scanner"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 data/cachy-security-scanner.hook "$pkgdir/usr/share/libalpm/hooks/cachy-security-scanner.hook"
-  install -Dm644 data/cachy-security-scanner.conf "$pkgdir/usr/lib/tmpfiles.d/cachy-security-scanner.conf"
-  install -Dm644 data/cachy-security-scanner.desktop "$pkgdir/etc/xdg/autostart/cachy-security-scanner.desktop"
-  install -Dm644 src/cachy_sec/icons/cachy-security-scanner.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/cachy-security-scanner.svg"
-  install -Dm644 data/cachy-security-scanner.desktop "$pkgdir/usr/share/applications/cachy-security-scanner.desktop"
+  install -Dm644 data/aur-auto-scanner.hook "$pkgdir/usr/share/libalpm/hooks/aur-auto-scanner.hook"
+  install -Dm644 data/aur-auto-scanner.conf "$pkgdir/usr/lib/tmpfiles.d/aur-auto-scanner.conf"
+  install -Dm644 data/aur-auto-scanner.desktop "$pkgdir/etc/xdg/autostart/aur-auto-scanner.desktop"
+  install -Dm644 src/aur_auto_scanner/icons/aur-auto-scanner.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/aur-auto-scanner.svg"
+  install -Dm644 data/aur-auto-scanner.desktop "$pkgdir/usr/share/applications/aur-auto-scanner.desktop"
 }

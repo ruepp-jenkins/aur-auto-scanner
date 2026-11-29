@@ -25,24 +25,24 @@ jobs:
           cp PKGBUILD /tmp/out/ && cd /tmp/out
           # -d: runtime dependencies are installed with the package below
           su builder -c 'PKGDEST=/tmp/out makepkg -d -f --noconfirm'
-          mv /tmp/out/cachy-security-scanner-*-any.pkg.tar.zst /tmp/out/cachy-security-scanner.pkg.tar.zst
+          mv /tmp/out/aur-auto-scanner-*-any.pkg.tar.zst /tmp/out/aur-auto-scanner.pkg.tar.zst
       - name: Install it and start the installed code
         # There is no fallback to an older version any more: a package that does not start must never be published.
         run: |
-          pacman -U --noconfirm /tmp/out/cachy-security-scanner.pkg.tar.zst
-          test -x /usr/lib/cachy-security-scanner/install-update
+          pacman -U --noconfirm /tmp/out/aur-auto-scanner.pkg.tar.zst
+          test -x /usr/lib/aur-auto-scanner/install-update
           # every module, the tray and its windows: without a system tray the launcher below never gets that far
           cd / && timeout 300 python -I "$GITHUB_WORKSPACE/scripts/smoke-installed.py"
-          rc=0; QT_QPA_PLATFORM=offscreen timeout 120 cachy-security-scanner || rc=$?
+          rc=0; QT_QPA_PLATFORM=offscreen timeout 120 aur-auto-scanner || rc=$?
           test "$rc" = 3  # it starts and only misses a system tray
       - uses: actions/upload-artifact@v7
-        with: { name: package, path: /tmp/out/cachy-security-scanner.pkg.tar.zst, if-no-files-found: error }
+        with: { name: package, path: /tmp/out/aur-auto-scanner.pkg.tar.zst, if-no-files-found: error }
   bundle:
     if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }  # the old updaters are taken from their tags
+        with: { fetch-depth: 0 }  # the version line check reads earlier tags
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Installations can get to this version (version lines)
@@ -51,20 +51,11 @@ jobs:
         run: |
           # also: the release that leads to a new line must be a normal, complete release, or nobody gets there
           python scripts/check-release-line.py "$GITHUB_REF_NAME" --published
-      - name: Old installations can take this version over
-        run: python scripts/check-old-updaters.py
       - name: Stamp version from the release tag
         run: echo "VERSION=$(scripts/set-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_ENV"
       - run: python -m unittest discover -s tests
-      - name: Build the archive for installations older than 0.2.0
-        run: |
-          mkdir dist
-          cp PKGBUILD dist/
-          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2020-01-01' \
-            -C src -czf "dist/cachy-security-scanner-${VERSION}.tar.gz" --exclude='__pycache__' cachy_sec
-          cd dist && sha256sum "cachy-security-scanner-${VERSION}.tar.gz" > SHA256SUMS
-      - uses: actions/upload-artifact@v7
-        with: { name: bundle, path: dist/, if-no-files-found: error }
+      - name: Collect the PKGBUILD
+        run: mkdir dist && cp PKGBUILD dist/
   sign:
     # The only job with the signing key; it runs none of the build tools.
     needs: [package, bundle]
@@ -75,23 +66,21 @@ jobs:
         with: { name: package, path: dist }
       - uses: actions/download-artifact@v8
         with: { name: bundle, path: dist }
-      - name: Sign package and checksums
+      - name: Sign the package
         env:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           umask 077
           printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key"
-          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner-package dist/cachy-security-scanner.pkg.tar.zst
-          mv dist/cachy-security-scanner.pkg.tar.zst.sig dist/cachy-security-scanner.pkg.tar.zst.sshsig
-          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner dist/SHA256SUMS
+          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n aur-auto-scanner-package dist/aur-auto-scanner.pkg.tar.zst
+          mv dist/aur-auto-scanner.pkg.tar.zst.sig dist/aur-auto-scanner.pkg.tar.zst.sshsig
           rm -f "$RUNNER_TEMP/key"
       - name: Verify with the key built into the app
         run: |
-          key=$(PYTHONPATH=src python3 -c 'from cachy_sec import updater; print(updater.SIGNER_PUBKEY)')
+          key=$(PYTHONPATH=src python3 -c 'from aur_auto_scanner import updater; print(updater.SIGNER_PUBKEY)')
           printf 'release %s\n' "$key" > "$RUNNER_TEMP/signers"
           verify() { ssh-keygen -Y verify -f "$RUNNER_TEMP/signers" -I release -n "$1" -s "$2" < "$3"; }
-          verify cachy-security-scanner-package dist/cachy-security-scanner.pkg.tar.zst.sshsig dist/cachy-security-scanner.pkg.tar.zst
-          verify cachy-security-scanner dist/SHA256SUMS.sig dist/SHA256SUMS
+          verify aur-auto-scanner-package dist/aur-auto-scanner.pkg.tar.zst.sshsig dist/aur-auto-scanner.pkg.tar.zst
       - uses: actions/upload-artifact@v7
         with: { name: signed, path: dist/, if-no-files-found: error }
   publish:
@@ -106,14 +95,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           upload() { gh release upload "$GITHUB_REF_NAME" "$@" --clobber --repo "$REPO"; }
-          upload dist/cachy-security-scanner.pkg.tar.zst dist/cachy-security-scanner.pkg.tar.zst.sshsig dist/PKGBUILD
-          # The archive last, so that no old installation takes over a release whose package is not there yet.
-          # Only for 0.2.x: later releases have no archive, and old installations then find the last 0.2.x.
-          # Never for a pre-release: old installations know no opt-in and would install it. They only take releases that
-          # have the archive, so without it a pre-release does not exist for them.
-          case "$PRERELEASE/$GITHUB_REF_NAME" in
-            false/v0.2.*) upload dist/cachy-security-scanner-*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sig ;;
-          esac
+          upload dist/aur-auto-scanner.pkg.tar.zst dist/aur-auto-scanner.pkg.tar.zst.sshsig dist/PKGBUILD

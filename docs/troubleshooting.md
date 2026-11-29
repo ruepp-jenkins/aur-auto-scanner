@@ -65,7 +65,7 @@ one started. Look at the next entry. See [How it works](how-it-works.md#-runtime
 ### Settings seem not to be saved
 
 Make sure you run a current version (very old versions had a bug that prevented saving). The file is
-`~/.config/cachy-security-scanner/settings.json`; if saving fails, the app notifies you and keeps your choices in memory.
+`~/.config/aur-auto-scanner/settings.json`; if saving fails, the app notifies you and keeps your choices in memory.
 Check that the folder is writable and the disk is not full.
 
 ### A package is "not found in cache" / little is scanned
@@ -98,7 +98,7 @@ Only with [`aur_scan_fetch_missing`](settings.md#aur-scanners). The history entr
 cache folder. `UNLISTED-HIGH` remains for what that scan does not show: usually the history check of `system` (a package
 gained risky behaviour since the last scan), or a package scanned with `--rescan`, which has no cache folder to read.
 Run `aur-scan check <package>` (for the app's own build:
-`~/.local/share/cachy-security-scanner/vendor/ks-aur-scanner/target/release/aur-scan check <package>`) to look at it.
+`~/.local/share/aur-auto-scanner/vendor/ks-aur-scanner/target/release/aur-scan check <package>`) to look at it.
 **Ignore** works for this entry; the community false-positive list cannot hide it.
 
 ### A harmless package is reported
@@ -123,7 +123,7 @@ Run `aur-scan check <package>` (for the app's own build:
 
 ### "Scan after package changes" does not trigger
 
-- Check the hook: `ls -l /var/lib/cachy-security-scanner/trigger` – does the timestamp change after `pacman` runs?
+- Check the hook: `ls -l /var/lib/aur-auto-scanner/trigger` – does the timestamp change after `pacman` runs?
 - No hook when running from source; see [the pacman hook](setup-requirements.md#-the-pacman-hook).
 - There is a short wait (*Wait after the last change*, 20 s by default); a scan is deferred, not lost.
 
@@ -150,20 +150,20 @@ Please include:
 Run it from a terminal to see messages directly:
 
 ```bash
-cachy-security-scanner
+aur-auto-scanner
 ```
 
-Open an issue: [github.com/ruepp-jenkins/cachyos-security-scanner/issues](https://github.com/ruepp-jenkins/cachyos-security-scanner/issues).
+Open an issue: [github.com/ruepp-jenkins/aur-auto-scanner/issues](https://github.com/ruepp-jenkins/aur-auto-scanner/issues).
 
 ## 🧹 Reset
 
 **Everything at once:** *Settings → **Reset everything…*** (at the bottom). After your confirmation the app closes and
 deletes:
 
-- `~/.config/cachy-security-scanner/` (settings, accepted findings)
-- `~/.local/share/cachy-security-scanner/` (history, scanner checkouts and builds)
-- `~/.cache/cachy-security-scanner/` (community lists, fetched AUR packages, downloaded update)
-- your autostart entry `~/.config/autostart/cachy-security-scanner.desktop`, and the ClamAV timer of earlier versions
+- `~/.config/aur-auto-scanner/` (settings, accepted findings)
+- `~/.local/share/aur-auto-scanner/` (history, scanner checkouts and builds)
+- `~/.cache/aur-auto-scanner/` (community lists, fetched AUR packages, downloaded update)
+- your autostart entry `~/.config/autostart/aur-auto-scanner.desktop`, and the ClamAV timer of earlier versions
 
 The same window also shows these deletions as shell commands with a **Copy commands** button, if you rather run them
 yourself: choose *Cancel*, quit the app, then paste them into a terminal.
@@ -178,10 +178,10 @@ the three folders is a symbolic link, it is left alone and the notification name
 
 | Reset | Command |
 |---|---|
-| settings only | `rm ~/.config/cachy-security-scanner/settings.json` |
-| accepted findings | `rm ~/.config/cachy-security-scanner/ignored_findings.json` |
-| history | *Scan history → Clear history…* or `rm ~/.local/share/cachy-security-scanner/history/*` |
-| fetched AUR packages (fetched again at the next scan) | `rm -rf ~/.cache/cachy-security-scanner/aur` |
-| scanner checkouts (re-cloned at the next scan) | `rm -rf ~/.local/share/cachy-security-scanner/vendor` |
-| downloaded update package | `rm -rf ~/.cache/cachy-security-scanner/update` |
+| settings only | `rm ~/.config/aur-auto-scanner/settings.json` |
+| accepted findings | `rm ~/.config/aur-auto-scanner/ignored_findings.json` |
+| history | *Scan history → Clear history…* or `rm ~/.local/share/aur-auto-scanner/history/*` |
+| fetched AUR packages (fetched again at the next scan) | `rm -rf ~/.cache/aur-auto-scanner/aur` |
+| scanner checkouts (re-cloned at the next scan) | `rm -rf ~/.local/share/aur-auto-scanner/vendor` |
+| downloaded update package | `rm -rf ~/.cache/aur-auto-scanner/update` |
 | everything | use *Reset everything…* (above) |

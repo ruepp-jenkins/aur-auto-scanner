@@ -83,7 +83,7 @@ setting on.
 
 With [`aur_scan_fetch_missing`](settings.md#aur-scanners) the app unpacks the sources of packages that no helper cache
 holds inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. It is a dependency of the app's package. If
-it is missing nevertheless (an installation older than 0.2.0 that has not [taken the new package](updates.md#-coming-from-a-version-before-020) yet), install it yourself:
+it is missing nevertheless (for example when running from source), install it yourself:
 
 ```bash
 sudo pacman -S bubblewrap
@@ -95,25 +95,25 @@ Some sources need extra tools (for example `git` or `unzip`), as when you build 
 
 ## 🪝 The pacman hook
 
-The package installs `/usr/share/libalpm/hooks/cachy-security-scanner.hook`. After every pacman transaction (install,
+The package installs `/usr/share/libalpm/hooks/aur-auto-scanner.hook`. After every pacman transaction (install,
 upgrade, remove) it runs one harmless command as root:
 
 ```
-touch /var/lib/cachy-security-scanner/trigger
+touch /var/lib/aur-auto-scanner/trigger
 ```
 
 The app watches that file and starts a scan after a short wait. The hook never runs a scan and never blocks pacman. The
-folder `/var/lib/cachy-security-scanner/` is created by `systemd-tmpfiles` from
-`/usr/lib/tmpfiles.d/cachy-security-scanner.conf`.
+folder `/var/lib/aur-auto-scanner/` is created by `systemd-tmpfiles` from
+`/usr/lib/tmpfiles.d/aur-auto-scanner.conf`.
 
 - This also fires when you install with `paru` or `yay`, because they end with `pacman -U`. It does **not** fire for
   Flatpaks, AppImages or manual `makepkg` without installing.
 - Running from source? There is no hook, so "scan after package changes" does nothing. Copy the files from `data/` to
   the places above if you want it.
-- Check: `ls -l /var/lib/cachy-security-scanner/trigger` – the timestamp changes after each pacman transaction.
+- Check: `ls -l /var/lib/aur-auto-scanner/trigger` – the timestamp changes after each pacman transaction.
 
 ## 🚦 Autostart
 
-The package ships `/etc/xdg/autostart/cachy-security-scanner.desktop`. The setting *Start automatically at login* writes
-`~/.config/autostart/cachy-security-scanner.desktop` (or, to turn it off, an override with `Hidden=true`). The app waits up
+The package ships `/etc/xdg/autostart/aur-auto-scanner.desktop`. The setting *Start automatically at login* writes
+`~/.config/autostart/aur-auto-scanner.desktop` (or, to turn it off, an override with `Hidden=true`). The app waits up
 to a minute for the tray to appear after login.

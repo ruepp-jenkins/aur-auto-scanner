@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cachy-security-scanner"
+name = "aur-auto-scanner"
 version = "0.0.0"
 description = "Tray front end for AUR malware checkers on CachyOS"
 requires-python = ">=3.12"
@@ -11,10 +11,10 @@ license = { text = "MIT" }
 dependencies = ["PySide6"]
 
 [project.scripts]
-cachy-security-scanner = "cachy_sec.bootstrap:main"
+aur-auto-scanner = "aur_auto_scanner.bootstrap:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-cachy_sec = ["icons/*.svg"]
+aur_auto_scanner = ["icons/*.svg"]

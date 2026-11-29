@@ -15,9 +15,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ("cachy-security-scanner.pkg.tar.zst", "cachy-security-scanner.pkg.tar.zst.sshsig")  # what the app needs
+ASSETS = ("aur-auto-scanner.pkg.tar.zst", "aur-auto-scanner.pkg.tar.zst.sshsig")  # what the app needs
+OLD_NAME_ASSETS = ("cachy-security-scanner.pkg.tar.zst", "cachy-security-scanner.pkg.tar.zst.sshsig")  # before 0.3.0
+RENAMED = (0, 3)
 FIRST_LINE = (0, 2)  # earlier versions had no lines
-HELPER = "src/cachy_sec/install_update.py"
+HELPER = "src/aur_auto_scanner/install_update.py"
+OLD_HELPER = "src/cachy_sec/install_update.py"  # in tags before 0.3.0
 
 
 def version(tag: str) -> tuple[int, ...] | None:
@@ -58,7 +61,8 @@ def unpublished(step: str, info: dict) -> str:
     """Why installations would not be offered the stepping release, or "". `info`: gh release view --json."""
     if info.get("isDraft") or info.get("isPrerelease"):
         return f"{step} is a draft or pre-release: not everybody would get it"
-    missing = [n for n in ASSETS if n not in [a.get("name") for a in info.get("assets", [])]]
+    wanted = OLD_NAME_ASSETS if (version(step) or ())[:2] < RENAMED else ASSETS
+    missing = [n for n in wanted if n not in [a.get("name") for a in info.get("assets", [])]]
     return f"the release {step} has no {' and no '.join(missing)}: its release workflow did not finish" if missing else ""
 
 
@@ -75,7 +79,7 @@ def main() -> None:
     if len(sys.argv) != (3 if published else 2):
         sys.exit(__doc__)
     why, step = problem(sys.argv[1], (ROOT / HELPER).read_text(), git("tag").split(),
-                        lambda t: git("show", f"{t}:{HELPER}"))
+                        lambda t: git("show", f"{t}:{OLD_HELPER if version(t)[:2] < RENAMED else HELPER}"))
     if not why and step and published:
         why = unpublished(step, release_info(step))
     if why:

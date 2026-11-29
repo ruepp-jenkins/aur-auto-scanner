@@ -34,7 +34,7 @@ Please check the package yourself first. A maintainer reviews every entry.
 }
 ```
 
-Rules (checked by `python -m cachy_sec.signedlist validate lists/*.json` and in CI):
+Rules (checked by `python -m aur_auto_scanner.signedlist validate lists/*.json` and in CI):
 
 - `versions` are the full installed versions (`epoch:pkgver-pkgrel`); shell-style globs such as `1:12.*` are allowed
   but must contain a digit. Prefer exact versions: a new version should be reviewed again.

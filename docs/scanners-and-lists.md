@@ -12,7 +12,7 @@ two community lists work.
 |---|---|---|---|---|
 | 1️⃣ | **aur-malware-check** ([lenucksi](https://github.com/lenucksi/aur-malware-check)) | installed AUR packages, pacman log, systemd units, npm/bun caches, known IOC files | packages from **documented attack campaigns** (including the official Arch notice) | ✅ on |
 | 2️⃣ | **aur-scan** ([ks-aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner)) | the PKGBUILDs and install scripts of installed AUR packages | **suspicious patterns** (heuristics) | ⬜ off |
-| 3️⃣ | **Community blocklist** (this project, [`lists/`](https://github.com/ruepp-jenkins/cachyos-security-scanner/tree/master/lists)) | installed AUR packages, by name and version | **known-bad** packages reported by the community | ✅ on |
+| 3️⃣ | **Community blocklist** (this project, [`lists/`](https://github.com/ruepp-jenkins/aur-auto-scanner/tree/master/lists)) | installed AUR packages, by name and version | **known-bad** packages reported by the community | ✅ on |
 | 4️⃣ | **ClamAV** ([clamav.net](https://www.clamav.net/)) | binaries in the paths you configure | **known malware signatures** | on request / optional |
 
 Choosing what to run: the app **only runs what is enabled** in the [settings](settings.md#aur-scanners). Each enabled
@@ -33,7 +33,7 @@ A good default is to keep 1 and 3 on. Switch 2 on if you want deeper (and noisie
 
 *(Short version – the full procedure with all commands is in [Scanner lifecycle](scanner-lifecycle.md).)*
 
-- The scanner programs are fetched with `git` into `~/.local/share/cachy-security-scanner/vendor/` and updated with
+- The scanner programs are fetched with `git` into `~/.local/share/aur-auto-scanner/vendor/` and updated with
   `git` before a scan (setting *Update scanner sources before each scan*): `aur-malware-check` by `git pull`,
   `aur-scan` by switching to its newest stable release.
 - A **broken checkout** is detected (`git fsck`) and deleted and cloned again.
@@ -44,7 +44,7 @@ A good default is to keep 1 and 3 on. Switch 2 on if you want deeper (and noisie
 
 ## 📋 Community lists
 
-Two small lists are maintained in this repository, in [`lists/`](https://github.com/ruepp-jenkins/cachyos-security-scanner/tree/master/lists):
+Two small lists are maintained in this repository, in [`lists/`](https://github.com/ruepp-jenkins/aur-auto-scanner/tree/master/lists):
 
 | List | File | Effect |
 |---|---|---|
@@ -82,9 +82,9 @@ package, version and rule code (you need a GitHub account; the app sends nothing
 | Tray menu | **Report a problem…** | a small window: *False positive*, *Malicious package* or *Program error* (no package filled in; each has the *Versions* block, a program error also the app version) |
 
 You can also open an issue by hand with the matching form (**False positive**, **Blocklist** or **Program error**):
-[github.com/ruepp-jenkins/cachyos-security-scanner/issues](https://github.com/ruepp-jenkins/cachyos-security-scanner/issues/new/choose).
+[github.com/ruepp-jenkins/aur-auto-scanner/issues](https://github.com/ruepp-jenkins/aur-auto-scanner/issues/new/choose).
 Check the package yourself first and remove your user name from any log you paste (it appears in file paths).
-Entries are reviewed before they go into a list; the format and rules are in [`lists/README.md`](https://github.com/ruepp-jenkins/cachyos-security-scanner/blob/master/lists/README.md).
+Entries are reviewed before they go into a list; the format and rules are in [`lists/README.md`](https://github.com/ruepp-jenkins/aur-auto-scanner/blob/master/lists/README.md).
 
 ## 🧯 Limits
 

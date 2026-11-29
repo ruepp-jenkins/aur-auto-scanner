@@ -1,6 +1,6 @@
-# 🛡️ CachyOS Security Scanner – Help
+# 🛡️ AUR Auto Scanner – Help
 
-Welcome! This is the help for the **CachyOS Security Scanner**, a small tray tool for CachyOS / Arch desktops that
+Welcome! This is the help for the **AUR Auto Scanner**, a small tray tool for CachyOS / Arch desktops that
 watches your system for **compromised AUR packages** and (optionally) **malware in binaries**.
 
 > **The most important thing first:** the scanners are **not part of this project**. This app is the *user interface and
@@ -44,7 +44,7 @@ flowchart LR
 | 🔎 [Findings window](findings-window.md) | What to do when something is found: open files, ignore, remove |
 | ⚙️ [Settings reference](settings.md) | Every option, its default and its key in the settings file |
 | 🧪 [Scanners and community lists](scanners-and-lists.md) | Which tool does what, false positives, signed lists |
-| 🔄 [Updates](updates.md) | New versions: how you install them and why that is safe; coming from before 0.2.0 |
+| 🔄 [Updates](updates.md) | New versions: how you install them and why that is safe; coming from the old name |
 | 🔁 [Scanner lifecycle](scanner-lifecycle.md) | Where the scanner tools come from, how they are checked, updated and called |
 | 🧩 [AUR helpers](aur-helpers.md) | paru is supported; yay needs a setting; the start-up hint |
 

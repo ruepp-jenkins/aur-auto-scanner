@@ -1,18 +1,21 @@
 <p align="center">
-  <img src="src/cachy_sec/icons/cachy-security-scanner.svg" alt="" width="112" height="112">
+  <img src="src/aur_auto_scanner/icons/aur-auto-scanner.svg" alt="" width="112" height="112">
 </p>
 
-<h1 align="center">CachyOS Security Scanner</h1>
+<h1 align="center">AUR Auto Scanner</h1>
 
 <p align="center">
-  <a href="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/ci.yml"><img src="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status"></a>
-  <a href="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/release.yml"><img src="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/release.yml/badge.svg?event=release" alt="Release build status"></a>
+  <a href="https://github.com/ruepp-jenkins/aur-auto-scanner/actions/workflows/ci.yml"><img src="https://github.com/ruepp-jenkins/aur-auto-scanner/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status"></a>
+  <a href="https://github.com/ruepp-jenkins/aur-auto-scanner/actions/workflows/release.yml"><img src="https://github.com/ruepp-jenkins/aur-auto-scanner/actions/workflows/release.yml/badge.svg?event=release" alt="Release build status"></a>
 </p>
 
 > **The scanners are not part of this project.** The detection work is done by independent projects:
 > [**aur-malware-check**](https://github.com/lenucksi/aur-malware-check) by lenucksi, [**ks-aur-scanner**](https://github.com/KiefStudioMA/ks-aur-scanner) (`aur-scan`) by KiefStudioMA and
 > [**ClamAV**](https://www.clamav.net/) by Cisco Talos. **Thank you** to their authors and contributors for making their
 > tools available to everyone. Details [below](#which-projects-do-the-aur-scans).
+
+_An independent project, **not affiliated with CachyOS** and not related to [aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner), which it only runs as
+one of its scanners. It was called *CachyOS Security Scanner* before 0.3.0 ([what changes](docs/updates.md#-coming-from-cachyos-security-scanner))._
 
 Tray app for CachyOS/Arch desktops. It runs in the background, scans on a schedule, and shows a
 notification when something is found. It only provides the UI and scheduling; detection is done by
@@ -36,7 +39,7 @@ include their code.
 
 ## How the scanners are installed and kept up to date
 
-You do not install the AUR scanners yourself; the app does it, in your home folder (`~/.local/share/cachy-security-scanner/vendor/`), without root rights.
+You do not install the AUR scanners yourself; the app does it, in your home folder (`~/.local/share/aur-auto-scanner/vendor/`), without root rights.
 
 | Step | What happens |
 |---|---|
@@ -61,20 +64,20 @@ _The tray menu and the findings window show made-up example data (KDE Breeze Dar
 
 ## Install (CachyOS / Arch)
 
-1. Open the [Releases page](https://github.com/ruepp-jenkins/cachyos-security-scanner/releases) and pick the
+1. Open the [Releases page](https://github.com/ruepp-jenkins/aur-auto-scanner/releases) and pick the
    newest release.
-2. Under **Assets**, download `cachy-security-scanner.pkg.tar.zst`.
+2. Under **Assets**, download `aur-auto-scanner.pkg.tar.zst`.
 3. Open a terminal in the download folder and install it with pacman:
 
-       sudo pacman -U cachy-security-scanner.pkg.tar.zst
+       sudo pacman -U aur-auto-scanner.pkg.tar.zst
 
 pacman pulls in the dependencies (see the `PKGBUILD`).
 
-4. Start "CachyOS Security Scanner" from the application menu. A short
+4. Start "AUR Auto Scanner" from the application menu. A short
    [welcome tour](docs/getting-started.md#-the-welcome-tour) introduces the scanners and lets you choose the basics.
 
 A second tray icon shows later versions; you install them with one click and your password
-([Updates](docs/updates.md)). Remove with `sudo pacman -Rns cachy-security-scanner`.
+([Updates](docs/updates.md)). Remove with `sudo pacman -Rns aur-auto-scanner`.
 
 If a release has no `.pkg.tar.zst` asset, you can build it yourself: download the `PKGBUILD` from the same
 release into an empty directory and run `makepkg -si`.

@@ -32,7 +32,7 @@ Key rules:
 
 | Scanner | Source | How it reaches you |
 |---|---|---|
-| **aur-malware-check** | [github.com/lenucksi/aur-malware-check](https://github.com/lenucksi/aur-malware-check) | `git clone --depth 1 https://github.com/lenucksi/aur-malware-check.git` into `~/.local/share/cachy-security-scanner/vendor/aur-malware-check/` – unless a system-wide command `aur-malware-check` already exists in your `PATH`; then that one is used and **not** managed by the app |
+| **aur-malware-check** | [github.com/lenucksi/aur-malware-check](https://github.com/lenucksi/aur-malware-check) | `git clone --depth 1 https://github.com/lenucksi/aur-malware-check.git` into `~/.local/share/aur-auto-scanner/vendor/aur-malware-check/` – unless a system-wide command `aur-malware-check` already exists in your `PATH`; then that one is used and **not** managed by the app |
 | **aur-scan** (ks-aur-scanner) | [github.com/KiefStudioMA/ks-aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner) | uses `aur-scan` from your `PATH` if present (for example from the AUR package `aur-scanner`). Otherwise the app clones the newest release tag of `https://github.com/KiefStudioMA/ks-aur-scanner.git` into `vendor/ks-aur-scanner/` and **builds it with Rust** (upstream publishes no prebuilt binary) |
 | **Community blocklist** | this repository, release `lists` | a signed JSON file downloaded by the app itself (no external tool), see [Scanners and community lists](scanners-and-lists.md#-community-lists) |
 | **ClamAV** | your distribution (`pacman -S clamav`) | you install it; the app only calls `clamdscan`, see [Set up ClamAV](setup-clamav.md) |
@@ -41,7 +41,7 @@ Everything the app fetches lives in your home folder. **No root rights** are use
 
 ## 🩺 2. How a checkout is checked and updated
 
-The app keeps its checkouts in a single folder, `~/.local/share/cachy-security-scanner/vendor/`. Before every scan (with
+The app keeps its checkouts in a single folder, `~/.local/share/aur-auto-scanner/vendor/`. Before every scan (with
 *Update scanner sources before each scan* on) it runs this procedure for `aur-malware-check` (`aur-scan` follows [release tags](#aur-scan-stays-on-releases)):
 
 ```mermaid
@@ -117,7 +117,7 @@ recorded for the last successful build (`target/built-commit`) or no built binar
 of the program, so they are updated with a new release.
 
 ```
-cargo build --release --locked -p aur-scanner-cli --manifest-path ~/.local/share/cachy-security-scanner/vendor/ks-aur-scanner/Cargo.toml
+cargo build --release --locked -p aur-scanner-cli --manifest-path ~/.local/share/aur-auto-scanner/vendor/ks-aur-scanner/Cargo.toml
 ```
 
 - Timeout: 1 hour. Runs at low priority. `--locked` builds exactly the dependency versions upstream pinned.
@@ -132,7 +132,7 @@ cargo build --release --locked -p aur-scanner-cli --manifest-path ~/.local/share
 ### Community blocklist and false-positive list
 
 They are not git checkouts. Signed files are downloaded from the `lists` release of this repository, verified with
-`ssh-keygen -Y verify`, and cached in `~/.cache/cachy-security-scanner/`. The app checks
+`ssh-keygen -Y verify`, and cached in `~/.cache/aur-auto-scanner/`. The app checks
 at app start, before every scan and hourly whether they changed, and downloads them only then ([details](settings.md#community-lists)).
 
 ## 📥 Packages that no helper cache holds
@@ -141,7 +141,7 @@ at app start, before every scan and hourly whether they changed, and downloads t
 another machine, with a different helper, or after the cache was emptied). The setting
 [`aur_scan_fetch_missing`](settings.md#aur-scanners) (off by default; ticking it first asks you to confirm) closes that gap:
 
-1. The app clones the package's AUR repository to `~/.cache/cachy-security-scanner/aur/repo/` and picks the commit whose
+1. The app clones the package's AUR repository to `~/.cache/aur-auto-scanner/aur/repo/` and picks the commit whose
    version equals the installed one. If the history has none (usual for `-git` packages), it takes the newest and the
    result says so.
 2. It copies those files to `aur/work/` and scans them with `aur-scan scan`. A **critical** finding that is on no ignore
@@ -279,22 +279,22 @@ The checkouts are ordinary git repositories; you can run the same commands yours
 
 ```bash
 # where are they?
-ls ~/.local/share/cachy-security-scanner/vendor/
+ls ~/.local/share/aur-auto-scanner/vendor/
 
 # which commit is checked out?
-git -C ~/.local/share/cachy-security-scanner/vendor/aur-malware-check log -1 --oneline
+git -C ~/.local/share/aur-auto-scanner/vendor/aur-malware-check log -1 --oneline
 
 # run aur-malware-check exactly like the app (needs Python 3.14+)
-cd ~/.local/share/cachy-security-scanner/vendor/aur-malware-check && python3 -m aur_check --json; echo "exit $?"
+cd ~/.local/share/aur-auto-scanner/vendor/aur-malware-check && python3 -m aur_check --json; echo "exit $?"
 
 # run aur-scan like the app
-~/.local/share/cachy-security-scanner/vendor/ks-aur-scanner/target/release/aur-scan --no-color system --fail-on high; echo "exit $?"
+~/.local/share/aur-auto-scanner/vendor/ks-aur-scanner/target/release/aur-scan --no-color system --fail-on high; echo "exit $?"
 
 # the package list the blocklist is matched against
 pacman -Qm
 
 # force a clean start: the app re-clones at the next scan
-rm -rf ~/.local/share/cachy-security-scanner/vendor
+rm -rf ~/.local/share/aur-auto-scanner/vendor
 ```
 
 ## 🚧 Limits

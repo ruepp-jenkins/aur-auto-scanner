@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AUR Auto Scanner
+Comment=Background scanner for compromised AUR packages
+Exec=aur-auto-scanner
+Icon=aur-auto-scanner
+Categories=System;Security;
+X-GNOME-Autostart-enabled=true

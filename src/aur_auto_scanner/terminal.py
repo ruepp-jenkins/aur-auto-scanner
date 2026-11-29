@@ -1,0 +1,58 @@
+"""Open a terminal window for something the user has to watch (a scan, or the installation of an update)."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+
+# (terminal, arguments that precede the command)
+TERMINALS: list[tuple[str, list[str]]] = [
+    ("xdg-terminal-exec", []),
+    ("konsole", ["-e"]),
+    ("gnome-terminal", ["--"]),
+    ("xfce4-terminal", ["-x"]),
+    ("kitty", []),
+    ("alacritty", ["-e"]),
+    ("foot", []),
+    ("wezterm", ["start", "--"]),
+    ("xterm", ["-e"]),
+]
+
+# The program (update_cli) says itself what happens; the window stays open so that it can be read.
+UPDATE_SCRIPT = r'''"$@"
+echo
+read -r -p "Press Enter to close."
+'''
+
+
+def find_terminal() -> tuple[str, list[str]] | None:
+    for name, args in TERMINALS:
+        path = shutil.which(name)
+        if path:
+            return path, args
+    return None
+
+
+def update_command(command: list[str]) -> list[str] | None:
+    term = find_terminal()
+    if term is None:
+        return None
+    binary, pre = term
+    return [binary, *pre, "bash", "-c", UPDATE_SCRIPT, "update", *command]
+
+
+def run_update(command: list[str]) -> bool:
+    """Run the update in a new terminal window; False if none could be opened."""
+    argv = update_command(command)
+    if argv is None:
+        return False
+    # its own scope: restarting the app after the installation must not close the terminal
+    if shutil.which("systemd-run") and os.environ.get("XDG_RUNTIME_DIR"):
+        argv = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--", *argv]
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "AUR_AUTO_SCANNER_SUPERVISED")}
+    try:
+        subprocess.Popen(argv, env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, cwd=os.path.expanduser("~"))
+    except OSError:
+        return False
+    return True

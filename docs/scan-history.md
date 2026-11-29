@@ -72,7 +72,7 @@ Your selection stays where it is, also while you sort or filter.
 
 ## Where the entries are stored
 
-Plain files in `~/.local/share/cachy-security-scanner/history/`:
+Plain files in `~/.local/share/aur-auto-scanner/history/`:
 
 | File | Content |
 |---|---|

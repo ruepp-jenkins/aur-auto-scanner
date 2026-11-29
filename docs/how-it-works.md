@@ -21,7 +21,7 @@ servers it contacts and which privileges it uses. If something here is wrong, th
 flowchart TB
     subgraph user["your login session (unprivileged)"]
       direction TB
-      A["cachy-security-scanner<br/>(launcher/supervisor)"] --> B["python -I<br/>(tray app)"]
+      A["aur-auto-scanner<br/>(launcher/supervisor)"] --> B["python -I<br/>(tray app)"]
       B -->|"QThreadPool jobs"| C["scanner processes<br/>nice 19 / ionice"]
       B --> N["notify-send"]
       B --> O["editor / xdg-open<br/>(Open files)"]
@@ -37,7 +37,7 @@ flowchart TB
 
 All paths follow the XDG standard; the defaults are shown.
 
-### Configuration – `~/.config/cachy-security-scanner/`
+### Configuration – `~/.config/aur-auto-scanner/`
 
 | File | Content |
 |---|---|
@@ -45,18 +45,17 @@ All paths follow the XDG standard; the defaults are shown.
 | `tour-pending` | empty marker on a new installation until the welcome tour is closed; automatic scans wait while it exists |
 | `ignored_findings.json` | entries you accepted with *Ignore* (package + version + rule) |
 
-### Data – `~/.local/share/cachy-security-scanner/`
+### Data – `~/.local/share/aur-auto-scanner/`
 
 | Path | Content |
 |---|---|
 | `history/` | the [scan history](scan-history.md): `*.json` per scanner and scan, `*-binaries.log` |
 | `vendor/aur-malware-check/` | `git clone --depth 1` of the scanner |
 | `vendor/ks-aur-scanner/` | clone of `aur-scan` and its Rust build output (`target/`), only if `aur-scan` is not installed from the AUR |
-| `updates/` | only left over from versions before 0.2.0; the installed package deletes it |
 | `deferred-scans.json` | automatic scans that wait for the end of a game: which kind, why and since when |
 | `binary-last-scan`, `binary-last-success` | timestamps of the last ClamAV scan attempt and the last one that ran to a result (used to schedule the next) |
 
-### Cache – `~/.cache/cachy-security-scanner/`
+### Cache – `~/.cache/aur-auto-scanner/`
 
 | Content | Notes |
 |---|---|
@@ -68,20 +67,20 @@ All paths follow the XDG standard; the defaults are shown.
 
 | Path | Content |
 |---|---|
-| `$XDG_RUNTIME_DIR/cachy-security-scanner.lock` | single-instance lock (an `flock`; the kernel releases it, no stale lock is possible). Fallback `~/.cache/cachy-security-scanner/instance.lock` |
-| `~/.config/autostart/cachy-security-scanner.desktop` | autostart entry; with autostart off a `Hidden=true` override |
+| `$XDG_RUNTIME_DIR/aur-auto-scanner.lock` | single-instance lock (an `flock`; the kernel releases it, no stale lock is possible). Fallback `~/.cache/aur-auto-scanner/instance.lock` |
+| `~/.config/autostart/aur-auto-scanner.desktop` | autostart entry; with autostart off a `Hidden=true` override |
 | `~/.config/systemd/user/cachy-sec-clamd.{service,timer}` | **only** if you created the timer in an older version; the app no longer creates it |
 
 ### Installed by the package (root, via pacman)
 
 | Path | Purpose |
 |---|---|
-| `/usr/lib/cachy-security-scanner/` and `/usr/bin/cachy-security-scanner` | the program, and `install-update` |
-| `/usr/share/libalpm/hooks/cachy-security-scanner.hook` | the [pacman hook](setup-requirements.md#-the-pacman-hook) |
-| `/usr/lib/tmpfiles.d/cachy-security-scanner.conf` | creates `/var/lib/cachy-security-scanner/` and the trigger file |
-| `/var/lib/cachy-security-scanner/trigger` | empty file whose modification time the hook updates |
-| `/etc/xdg/autostart/cachy-security-scanner.desktop`, `/usr/share/applications/…`, `/usr/share/icons/hicolor/scalable/apps/…` | autostart entry, menu entry, icon |
-| `/usr/share/licenses/cachy-security-scanner/LICENSE` | license |
+| `/usr/lib/aur-auto-scanner/` and `/usr/bin/aur-auto-scanner` | the program, and `install-update` |
+| `/usr/share/libalpm/hooks/aur-auto-scanner.hook` | the [pacman hook](setup-requirements.md#-the-pacman-hook) |
+| `/usr/lib/tmpfiles.d/aur-auto-scanner.conf` | creates `/var/lib/aur-auto-scanner/` and the trigger file |
+| `/var/lib/aur-auto-scanner/trigger` | empty file whose modification time the hook updates |
+| `/etc/xdg/autostart/aur-auto-scanner.desktop`, `/usr/share/applications/…`, `/usr/share/icons/hicolor/scalable/apps/…` | autostart entry, menu entry, icon |
+| `/usr/share/licenses/aur-auto-scanner/LICENSE` | license |
 
 The app writes **nothing** outside these places, except what the external tools do on their own (below). *Reset
 everything…* in the settings [deletes what is in your home folder](troubleshooting.md#-reset) again.
@@ -95,7 +94,7 @@ everything…* in the settings [deletes what is in your home folder](troubleshoo
 | output of `pacman -Qm` | list of foreign (AUR) packages with versions for the blocklist and for version binding |
 | `.SRCINFO` next to a scanned PKGBUILD (AUR helper cache, e.g. `~/.cache/yay/<pkg>`, `~/.cache/paru/…`) | the version that was actually scanned |
 | the scanners' output | parsed into findings |
-| the trigger file `/var/lib/cachy-security-scanner/trigger` (mtime) | start a scan after a pacman transaction |
+| the trigger file `/var/lib/aur-auto-scanner/trigger` (mtime) | start a scan after a pacman transaction |
 | `/var/lib/pacman/local/<package>/desc` | only with `aur_scan_fetch_missing`: which AUR repository a package comes from |
 | dates of the scanners' definition files, `git log` of the checkouts | the *About* window |
 
@@ -129,7 +128,7 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | `clamdscan --fdpass -i -- <paths>` | binary scan | ClamAV client; terminal on request, background when scheduled |
 | `nice -n 19`, `ionice -c 2 -n 7` | in front of the heavy commands above | low priority (setting) |
 | `ssh-keygen -Y verify` | updates and lists | signature check |
-| `pacman -Q cachy-security-scanner` | updates | which version is installed |
+| `pacman -Q aur-auto-scanner` | updates | which version is installed |
 | `git log -1` (own checkouts) | *About* window, report versions | commit and date |
 | `aur-scan --version`, `aur-scan ioc`, `clamdscan --version` | also at start and after each scan | the *Versions* block of the report links (kept in memory, nothing is sent) |
 | `notify-send` | notifications. For clickable ones (findings, errors) with `--action=… --wait`, which keeps one short-lived helper process per open notification (at most 10) until it is clicked or dismissed | |
@@ -138,11 +137,15 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | a terminal emulator (`xdg-terminal-exec`, `konsole`, …) | binary scan on request | shows live output |
 | `pkexec pacman -Rns --noconfirm -- <packages>` | *Remove packages…* after your confirmation | root, via polkit |
 | `python -I` (the app's `update_cli`) in a terminal (`systemd-run --user --scope`) | you click the update icon or menu entry | downloads and checks the package, shows every step, then runs the next line |
-| `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>` in that terminal | after the signature check | asks for your password, checks the package again and runs `pacman -U` as root |
-| `systemd-run --user` | restart after the migration from a version before 0.2.0 | start the new program on its own |
+| `sudo /usr/lib/aur-auto-scanner/install-update <package> <signature>` in that terminal | after the signature check | asks for your password, checks the package again and runs `pacman -U` as root |
+| `systemd-run --user` | restart after an update, only if the app was not started by its launcher | start the new program on its own |
 | `systemctl --user …` | only the *Remove old systemd timer* button | clean up an old timer |
 
-Environment: scanners inherit your environment. The launcher sets `CACHY_SEC_SUPERVISED=2` for the app process, and the installed program runs with `python -I`.
+Installations that were called *CachyOS Security Scanner* before: at start the installed app renames its old
+`cachy-security-scanner` folders (settings, data, cache) to `aur-auto-scanner`, rewrites your autostart entry under the
+new name and deletes code that versions before 0.2.0 had downloaded. Nothing under the new name is overwritten.
+
+Environment: scanners inherit your environment. The launcher sets `AUR_AUTO_SCANNER_SUPERVISED=2` for the app process, and the installed program runs with `python -I`.
 
 ## 🌐 Network access
 
@@ -150,7 +153,7 @@ The app's own downloads (updates and lists) go **only to GitHub**; it refuses an
 
 | Destination | Purpose | Frequency |
 |---|---|---|
-| `api.github.com/repos/ruepp-jenkins/cachyos-security-scanner/releases` | find the newest release (pre-releases only with `update_prereleases`) | 30 s after start, then daily (if automatic updates are on), or manual check |
+| `api.github.com/repos/ruepp-jenkins/aur-auto-scanner/releases` | find the newest release (pre-releases only with `update_prereleases`) | 30 s after start, then daily (if automatic updates are on), or manual check |
 | `github.com/…/releases/download/vX.Y.Z/…` | the package and its signature | only after you started an update |
 | `github.com/…/releases/download/lists/…` | the two community lists and their signatures | checked at start, before every scan, hourly and when you press *Refresh lists*; transferred only if changed (ETag) |
 | `github.com/…/issues/new?template=…` | opened **in your browser** by the report buttons, with package, version, rule and a *Versions* block in the link; the app itself sends nothing | only when you click a report button |
@@ -163,7 +166,7 @@ Further traffic comes from the external tools, not from the app: `cargo` downloa
 builds `aur-scan`; `aur-malware-check` may fetch its reference lists as described in its repository; `freshclam`
 updates ClamAV signatures; `aur-scan` asks the AUR when its `--rescan` option is on. Check the projects' documentation for details.
 
-**What others see:** GitHub gets the usual request metadata (your IP address, a `User-Agent: cachy-security-scanner`
+**What others see:** GitHub gets the usual request metadata (your IP address, a `User-Agent: aur-auto-scanner`
 header). By default the app sends **no information about your system, your packages or your findings** anywhere. With
 `aur_scan_fetch_missing` (or `--rescan`) the AUR learns which packages are asked for, and the source hosts see your IP
 address, just as when you install with an AUR helper. A report reaches GitHub only when you submit the form yourself.
@@ -172,7 +175,7 @@ address, just as when you install with an AUR helper. A report reaches GitHub on
 
 | Asset | Protection |
 |---|---|
-| App updates | SSH signature (ed25519, namespace `cachy-security-scanner-package`) over the package, checked after the download and again by root on its own copy; only newer versions of an [allowed line](updates.md#-version-lines); public key embedded; HTTPS; GitHub hosts only, see [Updates](updates.md#-how-it-is-kept-safe) |
+| App updates | SSH signature (ed25519, namespace `aur-auto-scanner-package`) over the package, checked after the download and again by root on its own copy; only newer versions of an [allowed line](updates.md#-version-lines); public key embedded; HTTPS; GitHub hosts only, see [Updates](updates.md#-how-it-is-kept-safe) |
 | Community lists | own signature namespace per list; verified on download and on every load; unverified lists are ignored; they can only add a finding (blocklist) or hide a specific finding for an exact version (false positives) |
 | AUR packages fetched for scanning (opt-in) | not signature-verified; `makepkg` verifies the checksums of the PKGBUILD and runs it only inside a bubblewrap sandbox, see [the details and the risk](scanner-lifecycle.md#-packages-that-no-helper-cache-holds) |
 | Scanner checkouts | fetched over HTTPS with `git`; **not** signature-verified by this app (the upstream projects are trusted at the level of their GitHub repositories). A broken checkout is deleted and cloned again |
@@ -188,7 +191,7 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
 | everything the app normally does | your user, no elevated rights |
 | writing the trigger file | the **pacman hook**, as root, one `touch` on one file; it never runs a scan and never blocks pacman |
 | removing packages | `pkexec` (polkit) – asks for your password, runs only `pacman -Rns --noconfirm -- <names>`; only after the confirmation, and package names are checked against a strict pattern first (anything else is refused) |
-| installing an app update | `sudo` in a terminal you see – only the package `cachy-security-scanner`, signed and newer, with pacman's own confirmation |
+| installing an app update | `sudo` in a terminal you see – only the package `aur-auto-scanner`, signed and newer, with pacman's own confirmation |
 | no `setuid` helpers, no systemd system service, nothing as root without your password | |
 
 ## 🧵 Runtime behaviour
@@ -223,17 +226,17 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
 
 ```bash
 # which files does the package own?
-pacman -Ql cachy-security-scanner
+pacman -Ql aur-auto-scanner
 
 # what does the app have open / which processes does it spawn during a scan?
-ls -l /proc/$(pgrep -f 'python -m cachy_sec')/fd
-pstree -a $(pgrep -f 'python -m cachy_sec')
+ls -l /proc/$(pgrep -f 'python -m aur_auto_scanner')/fd
+pstree -a $(pgrep -f 'python -m aur_auto_scanner')
 
 # which hosts does it talk to? (needs strace; run for the duration of a scan)
-strace -f -e trace=connect -p $(pgrep -f 'python -m cachy_sec') 2>&1 | grep -v AF_UNIX
+strace -f -e trace=connect -p $(pgrep -f 'python -m aur_auto_scanner') 2>&1 | grep -v AF_UNIX
 
 # read the code: it is small
-python3 -c "import cachy_sec, pathlib; print(pathlib.Path(cachy_sec.__file__).parent)"
+python3 -c "import aur_auto_scanner, pathlib; print(pathlib.Path(aur_auto_scanner.__file__).parent)"
 ```
 
-Source: [github.com/ruepp-jenkins/cachyos-security-scanner](https://github.com/ruepp-jenkins/cachyos-security-scanner).
+Source: [github.com/ruepp-jenkins/aur-auto-scanner](https://github.com/ruepp-jenkins/aur-auto-scanner).

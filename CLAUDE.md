@@ -12,8 +12,8 @@ A PySide6 tray app for CachyOS/Arch that **orchestrates external scanners** (aur
 python3 -m unittest discover -s tests                      # core tests; GUI tests are skipped without PySide6
 python3 -m unittest tests.test_core.SchedulerTest          # one class (or ...SchedulerTest.test_name for one test)
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v   # incl. GUI tests (needs PySide6 + Qt libs)
-PYTHONPATH=src python3 -m cachy_sec                        # run the app (needs PySide6 and a tray)
-PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI runs on the community lists
+PYTHONPATH=src python3 -m aur_auto_scanner                        # run the app (needs PySide6 and a tray)
+PYTHONPATH=src python3 -m aur_auto_scanner.signedlist validate lists/*.json   # what CI runs on the community lists
 ```
 
 - PySide6 is usually **not installed** in the dev container, so GUI code (`app.py`, `*_dialog.py`) is often only compile-checked locally; CI (`.github/workflows/ci.yml`) is what runs `tests/test_gui.py`. When Docker works, build a throwaway `python:3.12-slim` image with PySide6 + `libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3` (use `--network host` for the build, apt hangs otherwise).
@@ -22,7 +22,7 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 ## Architecture (the parts that span several files)
 
-**Process model.** `/usr/bin/cachy-security-scanner` (`data/`, `python -I`) → `bootstrap.main()`, a stdlib-only supervisor that runs the app from `/usr/lib/cachy-security-scanner/` as a child with `-I` and restarts itself (`execv`) on exit code 75. `app.main()` takes a single-instance `flock` (`singleton.py`) and builds `app.Tray`, which owns all timers and dialogs.
+**Process model.** `/usr/bin/aur-auto-scanner` (`data/`, `python -I`) → `bootstrap.main()`, a stdlib-only supervisor that runs the app from `/usr/lib/aur-auto-scanner/` as a child with `-I` and restarts itself (`execv`) on exit code 75. `app.main()` takes a single-instance `flock` (`singleton.py`) and builds `app.Tray`, which owns all timers and dialogs.
 
 **Scan flow.** Triggers (start, pacman hook, interval, tray click) → `Tray.scan()` → worker thread (`_Job` on `QThreadPool`) → `engine.run_scan()` → for each *enabled* scanner (`engine.enabled_scanners`): `update()` (git clone/pull, cargo build) then `scan()` → `engine.Report` → `history.record()` (one JSON file per scanner) → `Tray._finished()` sets the tray icon (`Report.icon_status`), notifies (`notify.py`, `notify-send`) and opens or updates the single `FindingsDialog`. Automatic scans stay quiet when nothing is new (`engine.finding_key`); `engine.merge_findings` keeps the findings of a scanner that failed. Settings are re-read from disk before each scan (`_reload_settings`). Only one package scan at a time; a package change during a scan queues one more.
 
@@ -30,18 +30,20 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 **Gaming mode** only postpones (`deferred.py`, persisted; `Tray._run_deferred` polls): processes can be imitated, so a waiting scan runs after `deferred.MAX_WAIT_S` at the latest. An entry is dropped only when a scan that covers it has finished (binary: succeeded). Battery skips are not caught up.
 
-**Signed lists.** `signedlist.py` downloads a JSON list + SSH signature from the `lists` release, verifies it with `ssh-keygen -Y verify` against the key embedded in `updater.SIGNER_PUBKEY` (one namespace per list), and caches it in `~/.cache/cachy-security-scanner/`. Lists are checked at start, before every scan and hourly with a conditional request (ETag), so only a changed list is transferred. `blocklist.py` / `fplist.py` hold list-specific validation and matching. The false-positive list only hides `aur-scan` findings for the exact scanned PKGBUILD version (taken from `.SRCINFO`, see `ignores.py`).
+**Signed lists.** `signedlist.py` downloads a JSON list + SSH signature from the `lists` release, verifies it with `ssh-keygen -Y verify` against the key embedded in `updater.SIGNER_PUBKEY` (one namespace per list), and caches it in `~/.cache/aur-auto-scanner/`. Lists are checked at start, before every scan and hourly with a conditional request (ETag), so only a changed list is transferred. `blocklist.py` / `fplist.py` hold list-specific validation and matching. The false-positive list only hides `aur-scan` findings for the exact scanned PKGBUILD version (taken from `.SRCINFO`, see `ignores.py`).
 
 **Scheduling.** Pure functions in `scheduler.py` (testable without Qt) decide delays and "binary scan due" (package scans have a wait but no minimum gap: every change must be scanned); `Tray` wires them to timers. Binary-scan timing is persisted in two state files (`binary-last-scan` = last attempt, `binary-last-success`). Background binary scans are one process at a time: an event trigger cancels the running one (`clamd.cancel_background`) and restarts (`Tray._binary_next`); `Tray._refresh_tray` shows the blue icon while any scan runs.
 
-**Version & updates.** The version in git is always `0.0.0`; the release tag is the source of truth (`scripts/set-version.sh` stamps it in CI). Only pacman holds the program: `updater.py` checks (GitHub hosts only). A new version shows as notification (once), second tray icon and menu entry, never as a window (the maintainer's decision); a click opens `update_cli.py` in a terminal, which downloads, checks the signature, shows each step and the command, and runs `install_update.py` as root (stdlib only, checks its own copy; the app never installs anything), and the app restarts when `pacman -Q` changed. `updater.mode()` is `package`, `bridge` or `source`. Pre-releases are opt-in (`update_prereleases`) and must never get the old-format archive (old updaters would install them). `updater.docs_url()` builds the Help links from the running version's tag.
+**Version & updates.** The version in git is always `0.0.0`; the release tag is the source of truth (`scripts/set-version.sh` stamps it in CI). Only pacman holds the program: `updater.py` checks (GitHub hosts only). A new version shows as notification (once), second tray icon and menu entry, never as a window (the maintainer's decision); a click opens `update_cli.py` in a terminal, which downloads, checks the signature, shows each step and the command, and runs `install_update.py` as root (stdlib only, checks its own copy; the app never installs anything), and the app restarts when `pacman -Q` changed. `updater.mode()` is `package` or `source`. Pre-releases are opt-in (`update_prereleases`). `updater.docs_url()` builds the Help links from the running version's tag.
 
 **Version lines.** `install_update.MAX_LINE` is the newest (major, minor) a version may update to; `updater.latest_release` and the root helper enforce it. Leaving a line needs a *stepping release* of the old line that raises it, published as a normal release before the new line (`scripts/check-release-line.py` guards the workflow; procedure in `docs/maintainers.md`, "Version lines"). Never raise it for any other reason, and remind the user of the procedure before a minor/major release.
 
-**New name (0.3.0).** The project becomes `aur-auto-scanner`. The last 0.2 release already accepts that package
-(`install_update.SUCCESSOR`, `updater.SUCCESSOR_ASSET`); it must be published before 0.3.0.
-
-**Transition (until 0.3.0).** Installations before 0.2.0 receive the code through their old updater (`bridge.py`). The release archive format is a contract with that old code; `scripts/check-old-updaters.py` checks it (CI). `bootstrap.py` and `install_update.py` must not import the rest of the app.
+**New name (0.3.0).** The project was `cachy-security-scanner`. `migrate.py` takes the user's folders and autostart
+choice over at start (a new place the old name was written to belongs there and in `reset.py`); `singleton` also takes
+the old lock. Keep the community lists' signature namespaces `cachy-security-scanner-*` (old installations verify them),
+the legacy timer name `cachy-sec-clamd`, and until 0.4.0 the `/usr/bin/cachy-security-scanner` link in the `PKGBUILD`.
+The last 0.2 release must be published before 0.3.0 (order in `docs/maintainers.md`, "The new name").
+`bootstrap.py` and `install_update.py` must not import the rest of the app.
 
 **Notifications & tray.** `notify.py` runs `notify-send`; clickable ones (`--action … --wait`, one helper thread each, max 10) open the history with the matching entry selected (`Tray._click_to`, `SELECTORS`, `HistoryDialog.select_latest`). The tray icon is the colour of the last result (`Report.icon_status`) but the blue app icon while any scan runs (`Tray._refresh_tray`); menu entries use theme icons.
 
