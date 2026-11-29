@@ -20,6 +20,12 @@ select it and read the log below. Most problems explain themselves there.
 On a new installation the automatic scans wait for the [welcome tour](getting-started.md#-the-welcome-tour): finish or
 skip it (it may be behind other windows; tray → *Settings…* brings it to the front).
 
+### A scan shows "skipped: gaming mode active"
+
+It was postponed and runs when the game has ended, after 6 hours at the latest. If you are not playing, one of the
+processes listed under [*Postpone automatic scans in gaming mode*](settings.md#when-to-scan) is still running, or
+GameMode is still in use (`gamemoded -s`). Scans you start yourself from the tray always run.
+
 ### No notifications
 
 - Install `libnotify` and make sure a notification daemon runs; test with `notify-send "test" "hello"`.
@@ -107,7 +113,7 @@ Run `aur-scan check <package>` (for the app's own build:
 - Increase *Delay after start*, lower the scan frequency, switch off *Scan after package installs/updates* if the load bothers you
   ([Settings](settings.md#when-to-scan)).
 - `aur-scan` compiles Rust code the first time; install the AUR package `aur-scanner` to avoid that.
-- *Download and unpack packages that no helper cache holds* can download hundreds of MB the first time; switch it off if
+- *Download and unpack AUR packages that no helper cache holds* can download hundreds of MB the first time; switch it off if
   that is too much.
 - A binary scan takes long: check the paths in the ClamAV options; `/usr/lib` and `/opt` are large and not scanned by
   default.

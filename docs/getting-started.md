@@ -33,7 +33,8 @@ At the first start a window with six short steps opens:
 3. **Which scanners?** – `aur-malware-check`, `aur-scan`, automatic ClamAV scans. Each has a **Recommended settings…**
    button that first lists what it changes, why, and the effects; nothing happens until you click **Apply**.
 4. **Community lists and missing packages** – blocklist, false-positive list and
-   [downloading missing packages](scanner-lifecycle.md#-packages-that-no-helper-cache-holds), each with its risk.
+   [downloading missing packages](scanner-lifecycle.md#-packages-that-no-helper-cache-holds), each with its risk. Ticking
+   *Download and unpack missing AUR packages* first asks you to confirm and explains what is downloaded and run.
 5. **When to scan?** – at start, after package changes, at intervals, skipping on battery,
    postponing in [gaming mode](settings.md#when-to-scan).
 6. **Ready** – a summary, then **Save and close** or **Save and open settings**.

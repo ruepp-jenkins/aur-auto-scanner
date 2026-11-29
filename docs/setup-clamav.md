@@ -91,6 +91,8 @@ file doing its job.
   trigger arrives while a scan is still running, the running scan is **cancelled** and a fresh one starts (the history
   shows the cancelled one as *skipped*). The interval trigger never cancels a running scan; it waits.
   Automatic scans run **in the background without a window**; the result is in the history, threats raise a notification.
+  In [gaming mode](settings.md#when-to-scan) they are postponed, not dropped (6 hours at most); a postponed scan stays
+  waiting until one has succeeded, with an hour between failed attempts.
   Details: [Settings](settings.md#binary-scan-with-clamav).
 
 Paths scanned by default: `/usr/bin`, `/usr/local/bin`, `~/.local/bin`, `/var/lib/flatpak/exports/bin`. Add your
