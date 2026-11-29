@@ -467,6 +467,9 @@ class Tray(QObject):
         box.setWindowIcon(QIcon(icons.path(icons.APP)))
         box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         box.setAttribute(Qt.WA_DeleteOnClose)
+        # QMessageBox is application-modal by default: a tray app's box that ends up out of sight would then block
+        # every other window of the app
+        box.setModal(False)
         self._track_dialog(box)
         box.show()
 

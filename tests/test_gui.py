@@ -343,11 +343,24 @@ class GuiTest(unittest.TestCase):
         from PySide6.QtWidgets import QMessageBox
         tray = self._tray()
         tray._offer_update("0.3.0")
-        with mock.patch.object(appmod.terminal, "run_update", return_value=False), \
-             mock.patch.object(QMessageBox, "show") as show:
+        with mock.patch.object(appmod.terminal, "run_update", return_value=False):
             tray.start_update()
-        show.assert_called_once()
+        boxes = [d for d in tray._dialogs if isinstance(d, QMessageBox)]
+        self.assertEqual(len(boxes), 1)
+        self.assertIn("sudo pacman -U", boxes[0].text())
+        self.assertFalse(boxes[0].isModal())  # it must never block the other windows
         self.assertFalse(tray.install_watch.isActive())
+        boxes[0].close()
+
+    def test_the_update_can_be_started_while_a_scan_runs(self):
+        tray = self._tray()
+        tray._offer_update("0.3.0")
+        tray.busy = tray.binary_busy = True
+        with mock.patch.object(appmod.terminal, "run_update", return_value=True) as run:
+            tray.act_install.trigger()
+        run.assert_called_once()
+        tray.install_watch.stop()
+        tray.busy = tray.binary_busy = False
 
     def test_restart_without_the_new_supervisor_starts_the_launcher_itself(self):
         tray = self._tray()
