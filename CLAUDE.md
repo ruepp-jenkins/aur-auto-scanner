@@ -44,6 +44,11 @@ there also belongs in `reset.py`), and until 0.3.0 the launcher link in the `PKG
 `v0.2.8`: older installations update through it. Do not describe the former name in README or `docs/` (maintainer's
 decision). `bootstrap.py` and `install_update.py` must not import the rest of the app.
 
+**When preparing 0.3.0, read `TODO-0.3.0.md` first** and remind the user of it: a stepping release of 0.2 with
+`MAX_LINE = (0, 3)` has to be published before; 0.2.6, 0.2.8 and (through 0.2.8) older installations jump to 0.3.x
+directly, so removing the legacy parts has consequences for them (listed there with what must stay). Delete the file
+once 0.3.0 is done.
+
 **Notifications & tray.** `notify.py` runs `notify-send`; clickable ones (`--action … --wait`, one helper thread each, max 10) open the history with the matching entry selected (`Tray._click_to`, `SELECTORS`, `HistoryDialog.select_latest`). The tray icon is the colour of the last result (`Report.icon_status`) but the blue app icon while any scan runs (`Tray._refresh_tray`); menu entries use theme icons.
 
 **Welcome tour.** `tour_dialog.py` (first start, `tour_done`; again via the button in the settings). It and the settings dialog are never open together (both write the settings). On a new installation `Tray._holding` (kept over restarts by the `tour-pending` marker) keeps automatic scans back until the tour closes and `_release_held` catches them up; existing installations keep scanning. The AUR helper hint waits for the tour. `RECOMMENDED` holds the per-scanner recommendations shown before applying; the tour's texts state behaviour (gaming mode, risks), so update them with it.

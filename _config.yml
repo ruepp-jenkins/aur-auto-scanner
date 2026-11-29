@@ -13,6 +13,7 @@ relative_links:
   collections: false
 exclude:
   - CLAUDE.md
+  - TODO-0.3.0.md
   - PKGBUILD
   - compose.yml
   - pyproject.toml
