@@ -69,6 +69,13 @@ A version updates only up to the line it knows, for example **0.2.x**: a 0.3 rel
 yet. Before the project moves on, it publishes a last 0.2 release that allows 0.3. You install that one first, and the
 next check offers 0.3. So an update never skips the step that prepares it, however long you waited.
 
+## ✏️ The new name from 0.3.0
+
+From 0.3.0 on the project is called **AUR Auto Scanner** (package `aur-auto-scanner`). The update to it works like any
+other, with one difference: pacman asks **`Remove cachy-security-scanner? [y/N]`**, because the new package replaces
+the old one. Answer **y**; with the default *No* nothing is installed. The terminal says this before you type your
+password. You first need the last 0.2 version, which knows the new name.
+
 ## 🧪 Pre-releases
 
 Pre-releases are test versions. Without the opt-in the app never offers them, and installations older than 0.2.0 cannot
@@ -96,7 +103,8 @@ sequenceDiagram
 - The program lives in `/usr/lib/cachy-security-scanner/` and belongs to root. It is started with `python -I`, so no
   environment variable or file in your home folder can take its place.
 - `install-update` checks **its own copy** and installs exactly that copy: the downloaded file cannot be swapped while
-  you type your password. It refuses a missing or wrong signature, another package, and a version that is not newer
+  you type your password. It refuses a missing or wrong signature, a package other than this project's (old or
+  [new name](#-the-new-name-from-030), each with a signature of its own kind), and a version that is not newer
   (no downgrades). It also refuses a version [beyond the allowed line](#-version-lines).
 - The public key is built into the app and the script. Without a valid signature nothing is installed.
 - **Limits:** this protects against a manipulated download. It cannot protect against software that already controls your

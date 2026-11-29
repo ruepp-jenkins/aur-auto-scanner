@@ -12,6 +12,11 @@ from . import bridge, install_update, updater
 
 LINE = "-" * 60
 CANCELLED = 130
+RENAMED = f"""
+ With this version the app is called AUR Auto Scanner (package {install_update.SUCCESSOR}).
+ It replaces {install_update.PKGNAME}: pacman asks
+ "Remove {install_update.PKGNAME}? [y/N]". Answer y, or nothing is installed.
+"""
 
 
 def shown_command(command: list[str]) -> str:
@@ -42,11 +47,13 @@ def update(prereleases: bool = False) -> int:
         print("nothing newer found")
         return 0
     print(f"version {release.version}")
+    if release.package == updater.SUCCESSOR_ASSET:
+        print(RENAMED)
     _step("[2/4] Downloading package and signature ...")
     package, signature = updater.fetch(release)
     print(f"{len(package) / 1_000_000:.1f} MB")
     _step("[3/4] Checking the signature ...")
-    package_file, signature_file = updater.store(release.version, package, signature)
+    package_file, signature_file = updater.store(release.version, package, signature, asset=release.package)
     print("valid")
     command = updater.install_command(package_file, signature_file)
     print(" [4/4] Installing. Command:")

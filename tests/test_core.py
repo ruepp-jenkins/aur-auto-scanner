@@ -1871,6 +1871,38 @@ class UpdaterTest(unittest.TestCase):
             with mock.patch.object(updater.install_update, "MAX_LINE", (0, 3)):  # the stepping release
                 self.assertEqual(updater.latest_release().version, f"0.3.{updater.PAGE_SIZE - 1}")
 
+    def test_the_package_with_the_new_name_is_taken_over(self):
+        old = [updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET]
+        new = [updater.SUCCESSOR_ASSET, updater.SUCCESSOR_ASSET + ".sshsig"]
+        data = [{"tag_name": tag, "assets": [{"name": n, "browser_download_url": f"https://github.com/x/{n}"} for n in names]}
+                for tag, names in (("v0.3.0", new), ("v0.2.4", old))]
+        with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
+            with mock.patch.object(updater, "mode", return_value="package"):
+                found = updater.latest_release()
+                self.assertEqual((found.version, found.package), ("0.3.0", "aur-auto-scanner.pkg.tar.zst"))
+            with mock.patch.object(updater, "mode", return_value="bridge"):  # first the last old-name version
+                found = updater.latest_release()
+                self.assertEqual((found.version, found.package), ("0.2.4", updater.PACKAGE_ASSET))
+        self.assertTrue(updater.manual_command("0.3.0").endswith("sudo pacman -U aur-auto-scanner.pkg.tar.zst"))
+        self.assertTrue(updater.manual_command("0.2.4").endswith("sudo pacman -U " + updater.PACKAGE_ASSET))
+
+    def test_the_terminal_explains_the_new_name_before_pacman_asks(self):
+        rel, blobs = self._release("1.1.0", namespace="aur-auto-scanner-package")
+        urls = {updater.SUCCESSOR_ASSET: rel.assets[updater.PACKAGE_ASSET],
+                updater.SUCCESSOR_ASSET + ".sshsig": rel.assets[updater.SIGNATURE_ASSET]}
+        code, out, calls = self._run_update_cli(updater.Release("1.1.0", urls, updater.SUCCESSOR_ASSET), blobs)
+        self.assertEqual(code, 0, out)
+        command, seen = calls[0]
+        self.assertIn("Answer y", seen)
+        self.assertTrue(command[-2].endswith("/aur-auto-scanner.pkg.tar.zst"), command)
+
+    def test_the_replacement_by_the_new_package_is_noticed(self):
+        with mock.patch.object(updater, "DB_LOCK", Path(self.tmp.name) / "none"), \
+             mock.patch.object(updater, "mode", return_value="package"), \
+             mock.patch.object(updater, "installed_package_version",
+                               side_effect=lambda name=updater.PACKAGE_NAME: "0.3.0" if name == "aur-auto-scanner" else None):
+            self.assertEqual(updater.installed_changed("0.2.4"), "0.3.0")
+
     def test_the_manual_command_names_the_offered_version(self):
         self.assertIn("/releases/download/v0.2.9/", updater.manual_command("0.2.9"))
         self.assertIn("/releases/latest/download/", updater.manual_command())

@@ -33,6 +33,8 @@ SIG_NAMESPACE = "cachy-security-scanner"
 PACKAGE_NAME = install_update.PKGNAME
 PACKAGE_ASSET = f"{PACKAGE_NAME}.pkg.tar.zst"
 SIGNATURE_ASSET = f"{PACKAGE_ASSET}.sshsig"  # not ".sig": pacman would take that for a PGP signature
+# From 0.3.0 on the project has a new name (see install_update.SUCCESSOR); its releases carry these files.
+SUCCESSOR_ASSET = f"{install_update.SUCCESSOR}.pkg.tar.zst"
 HELPER = f"{CODE_DIR}/install-update"
 SUDO, PACMAN = "/usr/bin/sudo", "/usr/bin/pacman"
 PAGE_SIZE, MAX_PAGES = 30, 20  # of the release list
@@ -55,6 +57,7 @@ class UpdateError(Exception):
 class Release:
     version: str
     assets: dict[str, str]  # asset name -> download URL
+    package: str = PACKAGE_ASSET  # which of them is the package; its signature is the same name + ".sshsig"
 
 
 def parse_version(v: str) -> tuple[int, ...] | None:
@@ -129,7 +132,9 @@ def latest_release(prereleases: bool = False) -> Release | None:
     """Newest published release that carries the package and its signature and belongs to a version line this version
     may update to (install_update.MAX_LINE). Pre-releases only on request (the setting `update_prereleases`); drafts
     never. Reads on through older pages: after many releases of a newer line, the one to take next is not on the first.
+    The package may have the old or the new name; the way from versions before 0.2.0 only takes the old one.
     """
+    names = [PACKAGE_ASSET] if mode() == "bridge" else [SUCCESSOR_ASSET, PACKAGE_ASSET]
     for page in range(1, MAX_PAGES + 1):
         url = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page={PAGE_SIZE}&page={page}"
         data = json.loads(_get(url, 4_000_000))
@@ -144,18 +149,18 @@ def latest_release(prereleases: bool = False) -> Release | None:
             if pv is None or not install_update.line_allowed(v):
                 continue
             assets = {a["name"]: a["browser_download_url"] for a in r.get("assets", []) if "browser_download_url" in a}
-            if (PACKAGE_ASSET in assets and SIGNATURE_ASSET in assets
-                    and (best is None or pv > (parse_version(best.version) or ()))):
-                best = Release(v, assets)
+            package = next((n for n in names if n in assets and f"{n}.sshsig" in assets), None)
+            if package and (best is None or pv > (parse_version(best.version) or ())):
+                best = Release(v, assets, package)
         if best is not None or len(data) < PAGE_SIZE:
             return best
     return None
 
 
-def installed_package_version() -> str | None:
+def installed_package_version(name: str = PACKAGE_NAME) -> str | None:
     """What pacman has installed, without the package release number; None if it is no pacman package."""
     try:
-        p = subprocess.run([PACMAN, "-Q", PACKAGE_NAME], capture_output=True, text=True, timeout=30)
+        p = subprocess.run([PACMAN, "-Q", name], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     parts = p.stdout.split()
@@ -178,8 +183,8 @@ def installed_changed(baseline: str | None) -> str | None:
     if kind == "source" or DB_LOCK.exists():
         return None
     version = installed_package_version()
-    if version is None:
-        return None
+    if version is None:  # replaced by the package with the new name?
+        return installed_package_version(install_update.SUCCESSOR) if kind == "package" else None
     if kind == "package":
         return version if version != baseline else None
     # bridge: done once a package of the new kind (with the helper) is at least as new as the running code
@@ -222,18 +227,20 @@ def check_available(prereleases: bool = False) -> tuple[str, str]:
 
 def fetch(release: Release) -> tuple[bytes, bytes]:
     """(package, signature) of a release, not checked yet."""
-    signature = _get(release.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)
-    return _get(release.assets[PACKAGE_ASSET], install_update.MAX_PACKAGE), signature
+    signature = _get(release.assets[f"{release.package}.sshsig"], install_update.MAX_SIGNATURE)
+    return _get(release.assets[release.package], install_update.MAX_PACKAGE), signature
 
 
-def store(version: str, package: bytes, signature: bytes, pubkey: str | None = None) -> tuple[Path, Path]:
+def store(version: str, package: bytes, signature: bytes, pubkey: str | None = None,
+          asset: str = PACKAGE_ASSET) -> tuple[Path, Path]:
     """Check the signature, then save both for the root helper (which checks them again)."""
-    verify_signature(package, signature, pubkey, namespace=install_update.NAMESPACE)
+    namespace = install_update.SUCCESSOR_NAMESPACE if asset == SUCCESSOR_ASSET else install_update.NAMESPACE
+    verify_signature(package, signature, pubkey, namespace=namespace)
     # A folder of its own: a terminal of an earlier attempt may still wait for the password and read its files.
     download_dir().mkdir(parents=True, exist_ok=True)
     _remove_old_downloads()
     folder = Path(tempfile.mkdtemp(prefix=f"{version}-", dir=download_dir()))
-    package_file, signature_file = folder / PACKAGE_ASSET, folder / SIGNATURE_ASSET
+    package_file, signature_file = folder / asset, folder / f"{asset}.sshsig"
     package_file.write_bytes(package)
     signature_file.write_bytes(signature)
     return package_file, signature_file
@@ -274,8 +281,10 @@ def manual_command(version: str = "") -> str:
     """For doing it by hand (without the signature check of the app). With the offered version: "latest" could
     already be of a later version line."""
     release = f"download/v{version}" if version else "latest/download"
-    url = f"https://github.com/{GITHUB_REPO}/releases/{release}/{PACKAGE_ASSET}"
-    return f"cd /tmp && curl -LO {url} && sudo pacman -U {PACKAGE_ASSET}"
+    renamed = (parse_version(version) or ())[:2] >= (0, 3)
+    asset = SUCCESSOR_ASSET if renamed else PACKAGE_ASSET
+    url = f"https://github.com/{GITHUB_REPO}/releases/{release}/{asset}"
+    return f"cd /tmp && curl -LO {url} && sudo pacman -U {asset}"
 
 
 def supervised() -> bool:

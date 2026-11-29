@@ -38,6 +38,9 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 **Version lines.** `install_update.MAX_LINE` is the newest (major, minor) a version may update to; `updater.latest_release` and the root helper enforce it. Leaving a line needs a *stepping release* of the old line that raises it, published as a normal release before the new line (`scripts/check-release-line.py` guards the workflow; procedure in `docs/maintainers.md`, "Version lines"). Never raise it for any other reason, and remind the user of the procedure before a minor/major release.
 
+**New name (0.3.0).** The project becomes `aur-auto-scanner`. The last 0.2 release already accepts that package
+(`install_update.SUCCESSOR`, `updater.SUCCESSOR_ASSET`); it must be published before 0.3.0.
+
 **Transition (until 0.3.0).** Installations before 0.2.0 receive the code through their old updater (`bridge.py`). The release archive format is a contract with that old code; `scripts/check-old-updaters.py` checks it (CI). `bootstrap.py` and `install_update.py` must not import the rest of the app.
 
 **Notifications & tray.** `notify.py` runs `notify-send`; clickable ones (`--action … --wait`, one helper thread each, max 10) open the history with the matching entry selected (`Tray._click_to`, `SELECTORS`, `HistoryDialog.select_latest`). The tray icon is the colour of the last result (`Report.icon_status`) but the blue app icon while any scan runs (`Tray._refresh_tray`); menu entries use theme icons.

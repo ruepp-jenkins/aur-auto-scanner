@@ -46,6 +46,12 @@ line, and a change of the updater or of stored data can rely on where its users 
 Never raise `MAX_LINE` "just in case", and keep the stepping release published: everybody who updates late passes
 through it. A `pacman -U` by hand is not limited.
 
+### The new name (0.2 → 0.3)
+
+0.3.0 renames the project to **AUR Auto Scanner** (package `aur-auto-scanner`). The stepping release of the 0.2 line
+still has the old name; its updater and `install-update` also accept the files `aur-auto-scanner.pkg.tar.zst` and
+`.sshsig`, signed in the namespace `aur-auto-scanner-package`. Publish it **before** 0.3.0.
+
 ## Community lists
 
 `lists/*.json` are validated, stamped with a `published` time and the `commit` (both shown by the app), signed (one signature namespace per list) and uploaded

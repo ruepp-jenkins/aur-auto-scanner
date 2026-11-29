@@ -6,6 +6,7 @@
 Everything is checked on a copy that only root can change, and exactly that copy is installed, so nothing can be
 swapped between the check and the installation. Refused: a file that is not signed with the release key for packages,
 another package, a version that is not newer than the installed one. pacman then asks for its usual confirmation.
+The project's new name (SUCCESSOR) is accepted too: it replaces this package, and pacman asks before removing it.
 
 Standard library only and no imports from the app: the file is also run on its own (`python -I -c <this source>`)
 while an older package without it is still installed. No settings of this script come from the environment or the arguments.
@@ -23,9 +24,11 @@ import tempfile
 PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBFjDF4EBdmz4aD/d6wwcqsdw7oXU2KDGaVbDT4iFVjg cachy-sec release"
 NAMESPACE = "cachy-security-scanner-package"  # a signature of the lists or of other files is not accepted
 PKGNAME = "cachy-security-scanner"
+# What the app is called from 0.3.0 on, signed in a namespace of its own: a signature stands for one package name.
+SUCCESSOR, SUCCESSOR_NAMESPACE = "aur-auto-scanner", "aur-auto-scanner-package"
 # The newest version line (major, minor) this version may update to; releases of later lines are ignored. To move on,
 # the last release of a line raises it: see "Version lines" in docs/maintainers.md before changing it.
-MAX_LINE = (0, 2)
+MAX_LINE = (0, 3)
 SSH_KEYGEN, PACMAN, VERCMP = "/usr/bin/ssh-keygen", "/usr/bin/pacman", "/usr/bin/vercmp"
 WORK_ROOT = "/run"
 MAX_PACKAGE, MAX_SIGNATURE = 50 * 1024 * 1024, 100 * 1024
@@ -67,13 +70,17 @@ def _output(*cmd: str) -> str:
     return p.stdout.strip()
 
 
-def verify(package: str, signature: str, signers: str) -> None:
-    _write(signers, f'release namespaces="{NAMESPACE}" {PUBKEY}\n'.encode())
-    with open(package, "rb") as data:
-        p = subprocess.run([SSH_KEYGEN, "-Y", "verify", "-f", signers, "-I", "release", "-n", NAMESPACE, "-s", signature],
-                           stdin=data, env=ENV, cwd="/", capture_output=True, timeout=120)
-    if p.returncode != 0:
-        raise Refused("the signature of the package is not valid")
+def verify(package: str, signature: str, signers: str) -> str:
+    """The name of the package that this signature stands for."""
+    names = {NAMESPACE: PKGNAME, SUCCESSOR_NAMESPACE: SUCCESSOR}
+    _write(signers, f'release namespaces="{",".join(names)}" {PUBKEY}\n'.encode())
+    for namespace, name in names.items():
+        with open(package, "rb") as data:
+            p = subprocess.run([SSH_KEYGEN, "-Y", "verify", "-f", signers, "-I", "release", "-n", namespace, "-s",
+                                signature], stdin=data, env=ENV, cwd="/", capture_output=True, timeout=120)
+        if p.returncode == 0:
+            return name
+    raise Refused("the signature of the package is not valid")
 
 
 def line_allowed(version: str) -> bool:
@@ -82,11 +89,11 @@ def line_allowed(version: str) -> bool:
     return bool(m) and (int(m.group(1)), int(m.group(2))) <= MAX_LINE
 
 
-def check(package: str) -> str:
+def check(package: str, expected: str) -> str:
     """Name and version of the (already verified) package; returns the version."""
     name, _, version = _output(PACMAN, "-Qp", package).partition(" ")
-    if name != PKGNAME or not version:
-        raise Refused(f"this is not the package {PKGNAME}")
+    if name != expected or not version:
+        raise Refused(f"this is not the package {expected}")
     installed = _output(PACMAN, "-Q", PKGNAME).partition(" ")[2]
     if _output(VERCMP, version, installed) != "1":
         raise Refused(f"version {version} is not newer than the installed {installed}")
@@ -110,14 +117,17 @@ def install(package: str, signature: str) -> int:
     work = tempfile.mkdtemp(prefix="cachy-sec-update-", dir=WORK_ROOT)  # dir= explicit: TMPDIR has no say
     try:
         os.chmod(work, 0o755)  # readable for pacman's helpers, writable only for the owner (root)
-        copy = os.path.join(work, f"{PKGNAME}.pkg.tar.zst")
+        copy = os.path.join(work, "package.pkg.tar.zst")
         sig_copy = os.path.join(work, "package.sshsig")  # not "<package>.sig": pacman would read that as PGP
         _write(copy, data)
         _write(sig_copy, sig)
-        verify(copy, sig_copy, os.path.join(work, "signers"))
-        version = check(copy)
-        print(f"Signature valid. Installing {PKGNAME} {version} with this command:")
+        name = verify(copy, sig_copy, os.path.join(work, "signers"))
+        version = check(copy, name)
+        print(f"Signature valid. Installing {name} {version} with this command:")
         print(f"  {PACMAN} -U -- {copy}   (a copy only root can change)", flush=True)
+        if name == SUCCESSOR:
+            print(f"{PKGNAME} is now called {SUCCESSOR}. pacman asks whether to remove {PKGNAME}: answer y.",
+                  flush=True)
         return _pacman(copy)
     finally:
         shutil.rmtree(work, ignore_errors=True)

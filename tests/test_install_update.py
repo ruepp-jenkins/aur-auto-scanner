@@ -88,9 +88,9 @@ class InstallUpdateTest(unittest.TestCase):
     def test_what_was_checked_is_what_gets_installed(self):
         real_check = iu.check
 
-        def swap_the_original(copy):
+        def swap_the_original(copy, name):
             self.pkg.write_bytes(b"something else")  # e.g. while the password is typed
-            return real_check(copy)
+            return real_check(copy, name)
 
         with mock.patch.object(iu, "check", swap_the_original):
             iu.install(str(self.pkg), str(self.sig))
@@ -112,10 +112,21 @@ class InstallUpdateTest(unittest.TestCase):
             self._refused("not newer")
 
     def test_a_later_version_line_needs_the_stepping_release_first(self):
-        self._info("cachy-security-scanner 0.3.0-1", "cachy-security-scanner 0.2.0-1")
-        self._refused("install the newest 0.2 version first")
-        with mock.patch.object(iu, "MAX_LINE", (0, 3)):  # what the stepping release ships
+        self._info("cachy-security-scanner 0.4.0-1", "cachy-security-scanner 0.2.0-1")
+        self._refused("install the newest 0.3 version first")
+        with mock.patch.object(iu, "MAX_LINE", (0, 4)):  # what a stepping release ships
             self.assertEqual(iu.install(str(self.pkg), str(self.sig)), 0)
+
+    def test_the_new_name_is_accepted_only_with_its_own_signature(self):
+        self._info("aur-auto-scanner 0.3.0-1", "cachy-security-scanner 0.2.4-1")
+        self._refused("not the package cachy-security-scanner")  # signed as the old package
+        new = self._sign(self.pkg, self.key, "aur-auto-scanner-package")
+        self.assertEqual(iu.install(str(self.pkg), str(new)), 0)
+        (self.t / "installed-file").unlink()
+        self._info("cachy-security-scanner 0.3.0-1", "cachy-security-scanner 0.2.4-1")
+        self._refused("not the package aur-auto-scanner", sig=new)
+        self._info("aur-auto-scanner 0.2.4-1", "cachy-security-scanner 0.2.4-1")
+        self._refused("not newer", sig=new)
 
     def test_which_versions_belong_to_an_allowed_line(self):
         for line, version, expected in (((0, 2), "0.2.0", True), ((0, 2), "0.2.99-1", True), ((0, 2), "0.1.20", True),
