@@ -46,12 +46,11 @@ The release must then show the package, its `.sshsig`, the `PKGBUILD`, the archi
 Start the app from the application menu and tick off:
 
 - [ ] After about 30 s the old version downloads the update. With 0.0.2 you then click *Restart to apply update*.
-- [ ] Notification *New package needed* and the **second tray icon**. Is it visible, or in the hidden-icons area?
+- [ ] The **second tray icon** appears without any window or notification. Is it visible, or in the hidden-icons area?
 - [ ] *About* says that the installed package is still old.
-- [ ] Click the icon: the question appears and is readable; **No** keeps the app running and the icon.
-- [ ] **Yes**: a terminal opens and asks for the password. First **close the terminal** there: nothing is installed, the
-      app still offers the update.
-- [ ] Again **Yes**, type the password, confirm pacman. New dependencies are installed.
+- [ ] Click the icon: a terminal opens, explains the step and shows download, signature and command.
+- [ ] At the password prompt first **close the terminal**: nothing is installed, the app still offers the update.
+- [ ] Click again, type the password, confirm pacman. New dependencies are installed.
 - [ ] The app restarts by itself (one tray icon, no second one left), the terminal stays open until you press Enter.
 - [ ] `pacman -Q cachy-security-scanner` says `0.2.0-1`; `~/.local/share/cachy-security-scanner/updates` is gone.
 - [ ] Log out and in again: the app starts by itself.
@@ -64,7 +63,7 @@ Create a second release and let the app find it:
 gh release create v0.2.1 --repo YOUR-NAME/FORK-NAME --target rehearsal-new --title v0.2.1 --notes rehearsal
 ```
 
-- [ ] *Check for app updates* asks to install 0.2.1; the second icon and *Install update 0.2.1…* are there.
+- [ ] After *Check for app updates* the second icon and *Install update 0.2.1…* are there.
 - [ ] Install it. The terminal runs `/usr/lib/cachy-security-scanner/install-update`, then the app restarts.
 - [ ] Do this once with the app started by **autostart** (after a login) and once started from the **menu**.
 - [ ] With the settings window open the restart waits, and the tray menu says why.

@@ -33,7 +33,8 @@ Good to know:
 
 ![The tray menu](screenshots/tray-menu.png)
 
-While a newer version exists, a **second tray icon** (orange arrow) appears; a click asks *Install update?*.
+While a newer version exists, a **second tray icon** (orange arrow) appears, without a notification; a click opens the
+update in a terminal ([Updates](updates.md#installing-an-update)).
 
 Every entry has an icon from your desktop's icon theme (so it matches the rest of your desktop). **Scan history…** shows the shield of the last scan result instead.
 
@@ -57,8 +58,8 @@ Quit
 | **Check for compromised packages now** | runs a package scan right away (all enabled scanners). Never held back by gaming mode; always reports its result, also when clean |
 | **Scan binaries with ClamAV (clamd)** | opens a terminal window with a live `clamdscan` of your configured paths. Greyed out if `clamdscan` is not installed (see [Set up ClamAV](setup-clamav.md)) |
 | **Scan history…** | opens the [scan history](scan-history.md). Only one history window exists at a time |
-| **Check for app updates** | looks for a newer version now and asks whether to install it, see [Updates](updates.md) |
-| **Install update X…** | the same question for a version found earlier (*Install the new package X…* [when coming from before 0.2.0](updates.md#-coming-from-a-version-before-020)) |
+| **Check for app updates** | looks for a newer version now; a newer one shows as the second icon and menu entry, see [Updates](updates.md) |
+| **Install update X…** | opens the terminal that downloads, checks and installs it (*Install the new package X…* [when coming from before 0.2.0](updates.md#-coming-from-a-version-before-020)) |
 | **Restart to apply update** | restarts the app now after an update was installed. Otherwise it restarts by itself when idle |
 | **Settings…** | opens the [settings](settings.md) (one window at a time). While the [welcome tour](getting-started.md#-the-welcome-tour) is open, it brings the tour to the front instead |
 | **Report a problem…** | a small window with three choices: **False positive**, **Malicious package** and **Program error**. Each opens the matching form on GitHub in your browser (you need a GitHub account) and the window stays open, so you can report several things; if no browser can be started, the link is shown instead; the app sends nothing itself. See [reporting](scanners-and-lists.md#-reporting-a-false-positive-or-a-malicious-package) |
@@ -83,9 +84,7 @@ notification of your desktop.
 | **Finding ignored** / **Ignore failed** | after you click *Ignore* | normal |
 | **Package removal** | a removal you confirmed finished or failed | normal (critical if it failed) |
 | **Settings could not be saved** | the settings file cannot be written; your choices apply until the app is restarted | normal |
-| **Update available** / **New package needed** | a newer version exists (once per version and app start) | normal |
-| **Update** / **Update failed** | after your *Yes*: downloading, or why it did not work | normal |
-| **Update check** / **Security scanner updated** | result of a manual check, or a new version was installed | normal |
+| **Update check** / **Security scanner updated** | a manual check found nothing newer or failed, or a new version was installed. A newer version that is found is **not** announced by a notification | normal |
 | **Restart needed** | the app could not start the new version itself: start it again | normal |
 | **CachyOS Security Scanner did not start** | the app ended with an error or crashed right after the start | critical |
 | **Security scanner** | you start the app although it already runs (*Already running*) | normal |

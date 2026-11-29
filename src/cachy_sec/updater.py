@@ -1,8 +1,8 @@
 """App updates: only the pacman package of a GitHub release.
 
-The app looks for a newer release, downloads its package with the SSH signature and hands both to a terminal, where
-`install_update.py` (as root, with the user's password) checks them again and runs `pacman -U`. The app itself never
-installs anything and never runs code from the user's folders.
+The app only looks for a newer release and announces it. On request it opens a terminal running update_cli, which
+downloads the package and its SSH signature and hands both to `install_update.py` (as root, with the user's password);
+that checks them again and runs `pacman -U`.
 
 A release counts when it has the package and its signature. Older versions of this app updated themselves with a
 tarball in the home folder; one that received this code that way is in "bridge" mode (see bridge.py).
@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -48,14 +49,6 @@ KEPT_VARIABLES = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKT
 
 class UpdateError(Exception):
     pass
-
-
-class VersionChanged(UpdateError):
-    """Another release is the newest one now than the one the user agreed to."""
-
-    def __init__(self, version: str) -> None:
-        super().__init__(f"version {version} was published in the meantime")
-        self.version = version
 
 
 @dataclass
@@ -227,25 +220,23 @@ def check_available(prereleases: bool = False) -> tuple[str, str]:
         return "error", str(e)
 
 
-def download(pubkey: str | None = None, prereleases: bool = False, expected: str = "") -> tuple[str, Path, Path]:
-    """(version, package, signature) of the newest release, checked already. The root helper checks them again.
-    `expected`: the version the user agreed to; another one raises VersionChanged and nothing is downloaded."""
-    rel = latest_release(prereleases)
-    if rel is None or not is_newer(rel.version):
-        raise UpdateError("no newer release found")
-    if expected and rel.version != expected:
-        raise VersionChanged(rel.version)
-    signature = _get(rel.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)
-    package = _get(rel.assets[PACKAGE_ASSET], install_update.MAX_PACKAGE)
+def fetch(release: Release) -> tuple[bytes, bytes]:
+    """(package, signature) of a release, not checked yet."""
+    signature = _get(release.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)
+    return _get(release.assets[PACKAGE_ASSET], install_update.MAX_PACKAGE), signature
+
+
+def store(version: str, package: bytes, signature: bytes, pubkey: str | None = None) -> tuple[Path, Path]:
+    """Check the signature, then save both for the root helper (which checks them again)."""
     verify_signature(package, signature, pubkey, namespace=install_update.NAMESPACE)
     # A folder of its own: a terminal of an earlier attempt may still wait for the password and read its files.
     download_dir().mkdir(parents=True, exist_ok=True)
     _remove_old_downloads()
-    folder = Path(tempfile.mkdtemp(prefix=f"{rel.version}-", dir=download_dir()))
+    folder = Path(tempfile.mkdtemp(prefix=f"{version}-", dir=download_dir()))
     package_file, signature_file = folder / PACKAGE_ASSET, folder / SIGNATURE_ASSET
     package_file.write_bytes(package)
     signature_file.write_bytes(signature)
-    return rel.version, package_file, signature_file
+    return package_file, signature_file
 
 
 def _remove_old_downloads(older_than_s: float = 24 * 3600) -> None:
@@ -260,8 +251,18 @@ def _remove_old_downloads(older_than_s: float = 24 * 3600) -> None:
             continue
 
 
+TERMINAL_PROGRAM = ("import sys; sys.path.insert(0, sys.argv[1]); from cachy_sec.update_cli import main; "
+                    "sys.exit(main(sys.argv[2:]))")
+
+
+def terminal_command(prereleases: bool) -> list[str]:
+    """What the app runs in the terminal: update_cli of the running code, isolated from the user's Python setup."""
+    code_dir = str(Path(__file__).resolve().parent.parent)
+    return [sys.executable, "-I", "-c", TERMINAL_PROGRAM, code_dir, *(["--prereleases"] if prereleases else [])]
+
+
 def install_command(package: Path, signature: Path) -> list[str]:
-    """What the terminal runs."""
+    """What installs a downloaded package."""
     if mode() == "bridge":
         from . import bridge
 

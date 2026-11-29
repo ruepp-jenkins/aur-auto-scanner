@@ -137,7 +137,8 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | file manager (desktop's default) | a path clicked in the *About* window | opens the folder, or the folder containing the file; never the file itself |
 | a terminal emulator (`xdg-terminal-exec`, `konsole`, …) | binary scan on request | shows live output |
 | `pkexec pacman -Rns --noconfirm -- <packages>` | *Remove packages…* after your confirmation | root, via polkit |
-| `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>` in a terminal (`systemd-run --user --scope`) | after your *Yes* to an update | checks the package and runs `pacman -U` as root |
+| `python -I` (the app's `update_cli`) in a terminal (`systemd-run --user --scope`) | you click the update icon or menu entry | downloads and checks the package, shows every step, then runs the next line |
+| `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>` in that terminal | after the signature check | asks for your password, checks the package again and runs `pacman -U` as root |
 | `systemd-run --user` | restart after the migration from a version before 0.2.0 | start the new program on its own |
 | `systemctl --user …` | only the *Remove old systemd timer* button | clean up an old timer |
 
@@ -150,7 +151,7 @@ The app's own downloads (updates and lists) go **only to GitHub**; it refuses an
 | Destination | Purpose | Frequency |
 |---|---|---|
 | `api.github.com/repos/ruepp-jenkins/cachyos-security-scanner/releases` | find the newest release (pre-releases only with `update_prereleases`) | 30 s after start, then daily (if automatic updates are on), or manual check |
-| `github.com/…/releases/download/vX.Y.Z/…` | the package and its signature | only after your *Yes* to an update |
+| `github.com/…/releases/download/vX.Y.Z/…` | the package and its signature | only after you started an update |
 | `github.com/…/releases/download/lists/…` | the two community lists and their signatures | checked at start, before every scan, hourly and when you press *Refresh lists*; transferred only if changed (ETag) |
 | `github.com/…/issues/new?template=…` | opened **in your browser** by the report buttons, with package, version, rule and a *Versions* block in the link; the app itself sends nothing | only when you click a report button |
 | `aur.archlinux.org` | `git` fetches the repository of a package that no helper cache holds | only with `aur_scan_fetch_missing`, at package scans |

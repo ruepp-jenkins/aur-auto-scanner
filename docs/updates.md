@@ -18,28 +18,41 @@ This page explains how the app learns about new versions, how you install them a
 
 ## Installing an update
 
-When a newer release exists:
+When a newer release exists, the app says so **quietly**: no window, no notification.
 
-- one notification per version,
-- a **second tray icon** (an orange arrow) next to the app's icon – your desktop decides where it places it; in KDE
-  Plasma it may end up in the hidden-icons area,
-- a menu entry **Install update X…**.
+- A **second tray icon** (an orange arrow) appears next to the app's icon – your desktop decides where it places it; in
+  KDE Plasma it may end up in the hidden-icons area.
+- The tray menu gets the entry **Install update X…**.
 
-Click the icon or the entry, answer **Yes**, and:
+Click the icon, or choose the entry (or *Install update X…* in the icon's right-click menu). A **terminal** opens at
+once and shows the whole update:
 
-1. The app downloads the package and its signature to `~/.cache/cachy-security-scanner/update/` and checks them.
-2. A terminal opens. It first says what it is: the app's update, the installed and the new version, and that the
-   signature of the download is valid. It shows the command and then runs it,
-   `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>`: type your password (or close the window
-   to cancel). After its check the script also prints the `pacman -U` call before making it.
-3. The script checks again and pacman asks for its usual confirmation. New dependencies are installed with it.
+```
+------------------------------------------------------------
+ CachyOS Security Scanner - update
+------------------------------------------------------------
+ Installed version : 0.2.1
+
+ [1/4] Looking up the newest release ... version 0.2.2
+ [2/4] Downloading package and signature ... 0.1 MB
+ [3/4] Checking the signature ... valid
+ [4/4] Installing. Command:
+   /usr/bin/sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>
+------------------------------------------------------------
+ Next: your password for sudo. ...
+```
+
+1. The package and its signature are saved in `~/.cache/cachy-security-scanner/update/`. If a step fails, the window
+   says why and nothing is installed.
+2. Type your password – or close the window to cancel.
+3. `install-update` checks the package again, prints its `pacman -U` call, and pacman asks for its usual confirmation.
+   New dependencies are installed with it.
 4. The app notices the new version and **restarts itself** as soon as no scan runs and none of its windows is open.
    Meanwhile the tray entry **Restart to apply update** says why it waits; clicking it restarts at once.
 
 If pacman cannot download new dependencies, update the system first (`sudo pacman -Syu`) and try again.
 
-The app also restarts when you install a new package yourself. The question window shows the command for exactly the
-offered version. In general, with the version you want:
+The app also restarts when you install a new package yourself, with the version you want:
 
 ```bash
 VERSION=0.2.0   # from the releases page; see "Version lines" below
@@ -69,9 +82,10 @@ sequenceDiagram
     participant GH as GitHub Releases
     participant Root as install-update (root)
     App->>GH: list releases (HTTPS, github.com only)
-    App->>GH: after your Yes: package + .sshsig
-    App->>App: verify the signature
-    App->>Root: sudo, in a terminal
+    App->>App: you click: open a terminal
+    App->>GH: (terminal) package + .sshsig
+    App->>App: (terminal) verify the signature
+    App->>Root: (terminal) sudo
     Root->>Root: copy both into a folder only root can write
     Root->>Root: verify the copy, package name, newer version
     Root->>Root: pacman -U the copy
@@ -91,15 +105,15 @@ sequenceDiagram
 
 ## 🚚 Coming from a version before 0.2.0
 
-Older versions downloaded new code into your home folder and ran it on top of the installed package. They receive 0.2.0
-the same way, **one last time**. After that the app says **New package needed**:
+Older versions downloaded new code into your home folder and ran it on top of the installed package. They receive 0.2.x
+the same way, **one last time**. After that the second tray icon appears right away:
 
-- Click the second tray icon (or *Install the new package X…*), answer **Yes**, type your password. From then on only
+- Click it (or *Install the new package X…*). The terminal explains the step, checks the package and asks for your password. From then on only
   pacman holds the program, and the old download folder is deleted.
 - Versions 0.0.1 to 0.0.3 do not restart by themselves after the download: use *Restart to apply update*, or log in again.
 - If you had automatic updates switched off, use *Check for app updates* once.
 - You may refuse: scanning continues, but **there are no further updates** until the package is installed.
-- The same step by hand: the command in the question window, or the one above with the newest **0.2** version.
+- The same step by hand: the command above with the newest **0.2** version.
 
 The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only carry the package. Versions before
 0.2.0 only look at the 20 newest releases: if you wait very long and they find nothing, install the package by hand.
@@ -108,8 +122,8 @@ The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only c
 
 | Symptom | Check |
 |---|---|
-| "Update failed: download failed" | network / GitHub reachable? |
-| "signature verification failed" / "NOT installed: the signature…" | do not retry blindly: report it in an issue. It can also mean the release is incomplete |
+| "NOT installed: download failed" | network / GitHub reachable? |
+| "NOT installed: signature verification failed" / "…the signature of the package is not valid" | do not retry blindly: report it in an issue. It can also mean the release is incomplete |
 | "NOT installed: version … is not newer" | that version (or a newer one) is installed already |
 | "NOT installed: version … is beyond …" | install the newest version of that line first ([Version lines](#-version-lines)) |
 | pacman cannot retrieve files | `sudo pacman -Syu`, then try again |

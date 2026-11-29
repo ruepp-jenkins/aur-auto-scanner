@@ -58,7 +58,6 @@ def windows() -> None:
     for open_window in (tray.open_settings, tray.open_history, tray.open_report, tray.open_about):
         open_window()
     tray._offer_update("999.0.0")
-    tray.ask_install()
 
 
 QTimer.singleShot(1000, windows)

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 import time
 
-from . import (about, autostart, bridge, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, reset,
+from . import (about, autostart, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, reset,
                scheduler, singleton, terminal, updater)
 from .scanners import clamd
 from .scanners.base import ERROR, USABLE, ScanResult
@@ -63,25 +63,6 @@ class _UpdateJob(QRunnable):
 
     def run(self) -> None:
         self.sig.emit(*updater.check_available(self.prereleases))
-
-
-class _DownloadSignal(QObject):
-    done = Signal(object, str)  # (version, package, signature) or None, and why not
-    changed = Signal(str)  # a different version is the newest one now
-
-
-class _DownloadJob(QRunnable):
-    def __init__(self, sig, prereleases: bool, expected: str) -> None:
-        super().__init__()
-        self.sig, self.prereleases, self.expected = sig, prereleases, expected
-
-    def run(self) -> None:
-        try:
-            self.sig.done.emit(updater.download(prereleases=self.prereleases, expected=self.expected), "")
-        except updater.VersionChanged as e:
-            self.sig.changed.emit(e.version)
-        except Exception as e:  # noqa: BLE001 - every failure is shown to the user
-            self.sig.done.emit(None, str(e))
 
 
 class _ClickSignal(QObject):
@@ -147,8 +128,7 @@ class Tray(QObject):
         self.relaunch_requested = False  # main() starts the new launcher after the event loop has ended
         self.update_version = ""  # newer release that is offered
         self.update_tray: QSystemTrayIcon | None = None  # second icon while one is offered
-        self.update_box = None  # the open "install now?" question
-        self._installing = False  # the package is being downloaded
+        self._update_started = 0.0  # when the update terminal was last opened
         self._recheck = False  # what the running update check looks for has changed: ask again
         self._watch_until = 0.0
         self._installed_at_start = updater.installed_package_version() if updater.mode() != "source" else None
@@ -202,7 +182,7 @@ class Tray(QObject):
         self.act_update = entry("Check for app updates", lambda: self.check_update(manual=True), "view-refresh")
         self.act_restart = entry("Restart to apply update", self._restart, "system-reboot")
         self.act_restart.setVisible(False)
-        self.act_install = entry("Install update…", self.ask_install, "system-software-update")
+        self.act_install = entry("Install update…", self.start_update, "system-software-update")
         self.act_install.setVisible(False)
         entry("Settings…", self.open_settings, "configure")
         entry("Report a problem…", self.open_report, "tools-report-bug")
@@ -232,9 +212,6 @@ class Tray(QObject):
         self.upd_timer.timeout.connect(lambda: self.check_update(manual=False))
         self.upd_timer.start(24 * 3600 * 1000)
         QTimer.singleShot(5_000 if updater.mode() == "bridge" else 30_000, lambda: self.check_update(manual=False))
-        self.download_sig = _DownloadSignal()
-        self.download_sig.done.connect(self._downloaded)
-        self.download_sig.changed.connect(self._version_changed)
         self.install_watch = QTimer(self)
         self.install_watch.timeout.connect(self._watch_installation)
         self.installed_timer = QTimer(self)
@@ -419,9 +396,7 @@ class Tray(QObject):
             self.check_update(manual=self.upd_manual, force=True)
             return
         if state == "available":
-            self._offer_update(msg)
-            if self.upd_manual:
-                self.ask_install()
+            self._offer_update(msg)  # silently: the second icon and the menu entry say it
             return
         if state == "current":
             self._withdraw_update()
@@ -440,8 +415,7 @@ class Tray(QObject):
             QTimer.singleShot(0, lambda: self.check_update(manual=False, force=offered))
 
     def _offer_update(self, version: str) -> None:
-        """Menu entry, second tray icon and one notification per version."""
-        known = version == self.update_version
+        """Menu entry and second tray icon; no notification, no window."""
         self.update_version = version
         label = "Install the new package" if updater.mode() == "bridge" else "Install update"
         self.act_install.setText(f"{label} {version}…")
@@ -449,21 +423,15 @@ class Tray(QObject):
         if self.update_tray is None:
             self.update_tray = QSystemTrayIcon(QIcon(icons.path(icons.UPDATE)), self)
             menu = QMenu()
-            menu.addAction("Install…").triggered.connect(lambda _checked=False: self.ask_install())
+            self.update_menu_entry = menu.addAction("Install…")
+            self.update_menu_entry.triggered.connect(lambda _checked=False: self.start_update())
             self.update_tray.setContextMenu(menu)
             self.update_menu = menu  # the tray icon does not own its menu
             self.update_tray.activated.connect(
-                lambda reason: self.ask_install() if reason == QSystemTrayIcon.Trigger else None)
-        self.update_tray.setToolTip(f"CachyOS Security Scanner – version {version} is available")
+                lambda reason: self.start_update() if reason == QSystemTrayIcon.Trigger else None)
+        self.update_menu_entry.setText(f"{label} {version}…")
+        self.update_tray.setToolTip(f"CachyOS Security Scanner – version {version} is available. Click to install.")
         self.update_tray.show()
-        if known:
-            return
-        if updater.mode() == "bridge":
-            notify.notify("New package needed", f"Install version {version} with the second tray icon. Until then "
-                          "there are no further updates.", kind="info")
-        else:
-            notify.notify("Update available", f"Version {version} can be installed with the second tray icon or the "
-                          "tray menu.", kind="info")
 
     def _withdraw_update(self) -> None:
         self.update_version = ""
@@ -471,58 +439,15 @@ class Tray(QObject):
         if self.update_tray is not None:
             self.update_tray.hide()
 
-    def ask_install(self) -> None:
-        if not self.update_version or self._installing:
+    def start_update(self) -> None:
+        """Open the terminal that downloads, checks and installs the update; it shows everything and asks for the
+        password. There is deliberately no question window before it."""
+        if not self.update_version or time.monotonic() - self._update_started < 5:  # a double click opens one window
             return
-        if self.update_box is not None:
-            self._focus(self.update_box)
-            return
-        text = f"Version {self.update_version} is available (installed: {updater.current_version()})."
-        if updater.mode() == "bridge":
-            text += "\n\n" + bridge.EXPLANATION
-        box = QMessageBox(QMessageBox.Question, "Install update?",
-                          text + "\n\nInstall it now? A terminal opens and asks for your password.",
-                          QMessageBox.Yes | QMessageBox.No)
-        box.setWindowIcon(QIcon(icons.path(icons.APP)))
-        box.setInformativeText(f"Or do it yourself in a terminal:\n{updater.manual_command(self.update_version)}")
-        box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
-        box.setDefaultButton(QMessageBox.Yes)  # the password prompt is the real confirmation
-
-        asked = self.update_version  # exactly this one is installed, even if the offer changes while the box is open
-
-        def answered(result: int) -> None:
-            self.update_box = None
-            box.deleteLater()
-            if result == QMessageBox.Yes.value:
-                self._install_update(asked)
-
-        box.finished.connect(answered)
-        self.update_box = box
-        self._track_dialog(box)
-        box.show()
-
-    def _install_update(self, version: str) -> None:
-        if self._installing:
-            return
-        self._installing = True
-        notify.notify("Update", "Downloading and checking the package…", kind="info")
-        self.pool.start(_DownloadJob(self.download_sig, self.settings.update_prereleases, version))
-
-    def _version_changed(self, version: str) -> None:
-        self._installing = False
-        self._offer_update(version)
-        self.ask_install()  # ask again, for what is there now
-
-    def _downloaded(self, result, error: str) -> None:
-        self._installing = False
-        if result is None:
-            notify.notify("Update failed", error, kind="bad")
-            return
-        version, package, signature = result
-        command = updater.install_command(package, signature)
-        if not terminal.run_update(command, updater.current_version(), version):
+        if not terminal.run_update(updater.terminal_command(self.settings.update_prereleases)):
             self._show_manual_command()
             return
+        self._update_started = time.monotonic()
         self._watch_until = time.monotonic() + INSTALL_WATCH_S
         self.install_watch.start(INSTALL_POLL_MS)
 
@@ -948,8 +873,8 @@ class Tray(QObject):
             return "A scan is running."
         # not while `install_watch` runs: a closed or cancelled terminal is never reported, and a reset does no harm
         # to an installation (install-update has its own copy once it runs)
-        if self._update_running or self._installing:
-            return "An app update is being checked or installed."
+        if self._update_running:
+            return "An app update check is running."
         return None
 
     def _quit_for_reset(self) -> None:

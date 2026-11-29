@@ -304,38 +304,47 @@ class GuiTest(unittest.TestCase):
             self.assertEqual(exits, [75])  # idle: restart requested
             tray.settings_dlg = None
 
-    def test_a_new_version_is_offered_with_a_second_icon_and_installed_on_yes(self):
-        from PySide6.QtWidgets import QMessageBox
+    def test_a_new_version_shows_silently_and_one_click_opens_the_update_terminal(self):
+        from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
         tray = self._tray()
-        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
-             mock.patch.object(appmod.updater, "mode", return_value="package"), \
-             mock.patch.object(appmod.updater, "download", return_value=("0.3.0", Path("/tmp/p"), Path("/tmp/s"))), \
-             mock.patch.object(appmod.terminal, "run_update", return_value=True) as run:
-            tray._update_done("available", "0.3.0")
+        with mock.patch.object(appmod.terminal, "run_update", return_value=True) as run, \
+             mock.patch.object(QMessageBox, "show") as popup:
+            for manual in (False, True):  # neither the background check nor the menu entry says more than the icon
+                tray.upd_manual = manual
+                tray._update_done("available", "0.3.0")
+            appmod.notify.notify.assert_not_called()
             self.assertTrue(tray.update_tray.isVisible() and tray.act_install.isVisible())
             self.assertIn("0.3.0", tray.act_install.text())
-            tray._update_done("available", "0.3.0")  # the daily check again: no second notification
-            self.assertEqual([c.args[0] for c in appmod.notify.notify.call_args_list], ["Update available"])
-            tray.ask_install()
-            self.assertIn("password", tray.update_box.text())
-            self.assertIn("sudo pacman -U", tray.update_box.informativeText())
-            tray.update_box.button(QMessageBox.No).click()
-            pump(lambda: tray.update_box is None, 3)
-            run.assert_not_called()
-            tray.ask_install()
-            tray.update_box.button(QMessageBox.Yes).click()
-            pump(lambda: run.called and not tray._installing, 5)
-        self.assertEqual(run.call_args.args[0],
-                         ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
-        self.assertEqual(run.call_args.args[1:], ("0.2.0", "0.3.0"))
+            run.assert_not_called()  # nothing starts by itself
+            tray.update_tray.activated.emit(QSystemTrayIcon.Trigger)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], appmod.updater.terminal_command(False))
+            tray.update_tray.activated.emit(QSystemTrayIcon.Trigger)  # a double click opens one window
+            run.assert_called_once()
+            popup.assert_not_called()
         self.assertTrue(tray.install_watch.isActive())
-        self.assertIsNone(tray._reset_blocker())  # the terminal may have been closed long ago
+        self.assertIsNone(tray._reset_blocker())
+        for open_it in (tray.act_install.trigger, tray.update_menu_entry.trigger):  # both menus, too
+            tray._update_started = 0.0
+            with mock.patch.object(appmod.terminal, "run_update", return_value=True) as run:
+                open_it()
+            run.assert_called_once()
         with mock.patch.object(appmod.updater, "installed_changed", return_value="0.3.0"):
             tray._check_installed()
         self.assertEqual(tray.pending_version, "0.3.0")
         self.assertFalse(tray.install_watch.isActive() or tray.update_tray.isVisible() or tray.act_install.isVisible())
         self.assertTrue(tray.restart_timer.isActive() and tray.act_restart.isVisible())
         tray.restart_timer.stop()
+
+    def test_without_a_terminal_the_command_to_run_by_hand_is_shown(self):
+        from PySide6.QtWidgets import QMessageBox
+        tray = self._tray()
+        tray._offer_update("0.3.0")
+        with mock.patch.object(appmod.terminal, "run_update", return_value=False), \
+             mock.patch.object(QMessageBox, "show") as show:
+            tray.start_update()
+        show.assert_called_once()
+        self.assertFalse(tray.install_watch.isActive())
 
     def test_restart_without_the_new_supervisor_starts_the_launcher_itself(self):
         tray = self._tray()
@@ -387,21 +396,6 @@ class GuiTest(unittest.TestCase):
             self.assertNotEqual(tray.update_version, "0.2.9")
             pump(lambda: check.called and not tray._update_running, 5)
             self.assertEqual(tray.update_version, "0.2.1")
-
-    def test_a_version_published_meanwhile_is_asked_about_again(self):
-        from PySide6.QtWidgets import QMessageBox
-        tray = self._tray()
-        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
-             mock.patch.object(appmod.updater, "download", side_effect=appmod.updater.VersionChanged("0.2.4")) as get, \
-             mock.patch.object(appmod.terminal, "run_update") as run:
-            tray._offer_update("0.2.3")
-            tray.ask_install()
-            tray.update_box.button(QMessageBox.Yes).click()
-            pump(lambda: tray.update_box is not None and "0.2.4" in tray.update_box.text(), 5)
-            self.assertEqual(get.call_args.kwargs["expected"], "0.2.3")
-            run.assert_not_called()
-            self.assertFalse(tray._installing)
-            tray.update_box.button(QMessageBox.No).click()
 
     def _open_tour(self):
         tray = self._tray(tour=True)

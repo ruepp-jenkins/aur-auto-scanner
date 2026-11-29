@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -13,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cachy_sec import engine, scheduler, updater  # noqa: E402
 from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, reset, signedlist, terminal  # noqa: E402
+from cachy_sec import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, reset, signedlist, terminal, update_cli  # noqa: E402
 from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
 from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from cachy_sec.settings import Settings  # noqa: E402
@@ -1818,10 +1820,10 @@ class UpdaterTest(unittest.TestCase):
         return updater.Release(version, urls), blobs
 
     def _download(self, rel, blobs, key):
-        with mock.patch.object(updater, "latest_release", return_value=rel), \
-             mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]), \
+        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]), \
              mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.tmp.name + "/cache"}):
-            return updater.download(key)
+            package, signature = updater.fetch(rel)
+            return (rel.version, *updater.store(rel.version, package, signature, key))
 
     def test_versions(self):
         self.assertEqual(updater.parse_version("v1.2.3"), (1, 2, 3))
@@ -1887,21 +1889,70 @@ class UpdaterTest(unittest.TestCase):
             with self.assertRaises(updater.UpdateError):
                 self._download(rel, blobs, "")  # no key: fail closed
 
-    def test_download_is_the_agreed_version_and_leaves_earlier_attempts_alone(self):
-        with mock.patch.object(updater, "__version__", "1.0.0"):
-            rel, blobs = self._release("1.1.0")
-            first = self._download(rel, blobs, self.pub)[1]
-            second = self._download(rel, blobs, self.pub)[1]
-            self.assertNotEqual(first.parent, second.parent)
-            self.assertTrue(first.is_file() and second.is_file())  # a waiting terminal still finds its files
-            os.utime(first.parent, (1, 1))
-            self._download(rel, blobs, self.pub)
-            self.assertFalse(first.parent.exists())  # old ones are removed
-            with mock.patch.object(updater, "latest_release", return_value=rel), \
-                 mock.patch.object(updater, "_get") as get, self.assertRaises(updater.VersionChanged) as ctx:
-                updater.download(self.pub, expected="1.0.5")
-            self.assertEqual(ctx.exception.version, "1.1.0")
-            get.assert_not_called()
+    def test_a_new_download_leaves_earlier_attempts_alone_until_they_are_old(self):
+        rel, blobs = self._release("1.1.0")
+        first = self._download(rel, blobs, self.pub)[1]
+        second = self._download(rel, blobs, self.pub)[1]
+        self.assertNotEqual(first.parent, second.parent)
+        self.assertTrue(first.is_file() and second.is_file())  # a waiting terminal still finds its files
+        os.utime(first.parent, (1, 1))
+        self._download(rel, blobs, self.pub)
+        self.assertFalse(first.parent.exists())
+
+    def _run_update_cli(self, rel, blobs, mode="package", returncode=0, key=None):
+        out = io.StringIO()
+        real_run = subprocess.run
+        calls = []
+
+        def run(args, *a, **kw):
+            if args[0] == "/usr/bin/sudo":
+                calls.append((args, out.getvalue()))  # what was on the screen when the password would be asked
+                return mock.Mock(returncode=returncode)
+            return real_run(args, *a, **kw)  # ssh-keygen
+
+        with mock.patch.object(updater, "__version__", "1.0.0"), mock.patch.object(updater, "mode", return_value=mode), \
+             mock.patch.object(updater, "installed_package_version", return_value="1.0.0"), \
+             mock.patch.object(updater, "latest_release", return_value=rel), \
+             mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]), \
+             mock.patch.object(updater, "SIGNER_PUBKEY", key or self.pub), \
+             mock.patch.object(update_cli.subprocess, "run", side_effect=run), \
+             mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.tmp.name + "/cache"}), contextlib.redirect_stdout(out):
+            code = update_cli.main([])
+        return code, out.getvalue(), calls
+
+    def test_the_terminal_shows_every_step_and_the_command_before_the_password(self):
+        rel, blobs = self._release("1.1.0")
+        code, out, calls = self._run_update_cli(rel, blobs)
+        self.assertEqual(code, 0)
+        command, seen = calls[0]
+        self.assertEqual(command[:2], ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update"])
+        for part in ("Installed version : 1.0.0", "version 1.1.0", "Downloading", "valid", "install-update", "password"):
+            self.assertIn(part, seen, part)
+        self.assertIn("Done: version 1.1.0 is installed", out)
+
+    def test_the_terminal_installs_nothing_when_a_step_fails(self):
+        rel, blobs = self._release("1.1.0")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.tmp.name + "/other"], check=True)
+        other = Path(self.tmp.name, "other.pub").read_text().strip()
+        code, out, calls = self._run_update_cli(rel, blobs, key=other)
+        self.assertEqual((code, calls), (1, []))
+        self.assertIn("NOT installed: signature verification failed", out)
+        self.assertIn("Do not install this file by hand", out)
+        code, out, calls = self._run_update_cli(updater.Release("1.0.0", {}), blobs)  # nothing newer
+        self.assertEqual((code, calls), (0, []))
+        self.assertIn("nothing newer", out)
+        code, out, calls = self._run_update_cli(rel, blobs, returncode=1)  # e.g. "n" at pacman's question
+        self.assertEqual(code, 1)
+        self.assertIn("NOT installed (exit 1)", out)
+
+    def test_the_terminal_runs_the_isolated_program_of_the_running_code(self):
+        cmd = updater.terminal_command(prereleases=True)
+        self.assertEqual(cmd[1:3], ["-I", "-c"])
+        self.assertEqual(cmd[-1], "--prereleases")
+        # it really starts: no PySide6 and nothing from the environment needed (source mode: nothing newer)
+        stub = cmd[3].replace("sys.exit(main(sys.argv[2:]))", "print(main.__module__)")
+        p = subprocess.run([cmd[0], "-I", "-c", stub, cmd[4]], capture_output=True, text=True, cwd="/")
+        self.assertEqual(p.stdout.strip(), "cachy_sec.update_cli", p.stderr)
 
     def test_relaunch_keeps_the_session_variables_without_putting_values_on_the_command_line(self):
         env = {"XDG_CONFIG_HOME": "/x/cfg", "https_proxy": "http://user:secret@proxy", "PYTHONPATH": "/bad",
@@ -1973,23 +2024,16 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual(cmd[-2:], ["/tmp/p", "/tmp/s"])
         self.assertIn("def verify", cmd[4])
         with mock.patch.object(terminal, "find_terminal", return_value=("/usr/bin/konsole", ["-e"])):
-            argv = terminal.update_command(cmd, "0.2.0", "0.2.1")
+            argv = terminal.update_command(cmd)
         self.assertEqual(argv[:4], ["/usr/bin/konsole", "-e", "bash", "-c"])
-        self.assertEqual(argv[-len(cmd) - 3:-len(cmd) - 1], ["0.2.0", "0.2.1"])
-        shown_bridge = argv[-len(cmd) - 1]
-        self.assertEqual(shown_bridge, '/usr/bin/sudo /usr/bin/python -I -c "<text of install_update.py>" /tmp/p /tmp/s')
-        self.assertEqual(terminal.shown_command(["/usr/bin/sudo", "/usr/lib/x/install-update", "/tmp/a b", "/tmp/s"]),
-                         "/usr/bin/sudo /usr/lib/x/install-update '/tmp/a b' /tmp/s")
         self.assertEqual(argv[-len(cmd):], cmd)  # passed as arguments, never part of the script
-        # the header comes before the command (which asks for the password), and the command keeps its arguments
-        shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "0.2.0", "0.2.1", "THE 'command' %s",
-                                "printf", "[%s]\\n", "a b"],
+        self.assertEqual(update_cli.shown_command(cmd),
+                         '/usr/bin/sudo /usr/bin/python -I -c "<text of install_update.py>" /tmp/p /tmp/s')
+        self.assertEqual(update_cli.shown_command(["/usr/bin/sudo", "/usr/lib/x/install-update", "/tmp/a b", "/tmp/s"]),
+                         "/usr/bin/sudo /usr/lib/x/install-update '/tmp/a b' /tmp/s")
+        shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "printf", "[%s]\\n", "a b"],
                                input="\n", capture_output=True, text=True, check=True).stdout
-        for part in ("CachyOS Security Scanner - update", "Installed version : 0.2.0", "New version       : 0.2.1",
-                     "Signature         : valid", "Done."):
-            self.assertIn(part, shown)
-        self.assertLess(shown.index("Signature"), shown.index("[a b]"))
-        self.assertLess(shown.index("THE 'command' %s"), shown.index("[a b]"))  # printed as it is, before it runs
+        self.assertIn("[a b]", shown)
 
     def test_old_download_folder_is_removed_only_by_the_installed_package(self):
         folder = Path(self.tmp.name) / "cachy-security-scanner" / "updates"

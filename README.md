@@ -73,7 +73,7 @@ pacman pulls in the dependencies (see the `PKGBUILD`).
 4. Start "CachyOS Security Scanner" from the application menu. A short
    [welcome tour](docs/getting-started.md#-the-welcome-tour) introduces the scanners and lets you choose the basics.
 
-The app tells you about later versions; you install them with one click and your password
+A second tray icon shows later versions; you install them with one click and your password
 ([Updates](docs/updates.md)). Remove with `sudo pacman -Rns cachy-security-scanner`.
 
 If a release has no `.pkg.tar.zst` asset, you can build it yourself: download the `PKGBUILD` from the same
@@ -88,7 +88,7 @@ release into an empty directory and run `makepkg -si`.
   for one software version or (if you wish) remove the package. Repeated scans with the same result stay quiet.
 - An *About* window shows versions, paths and the state of scanners and lists; reports to the project are prefilled with them.
 - Two signed community lists (known malicious packages, known false positives) are maintained in [`lists/`](lists/); proposals are welcome.
-- Announces new versions and installs their signed pacman package when you say so.
+- Shows quietly when a new version exists; a click installs its signed pacman package in a terminal.
 
 ## 📖 Help
 
