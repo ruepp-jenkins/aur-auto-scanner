@@ -67,16 +67,19 @@ class _UpdateJob(QRunnable):
 
 class _DownloadSignal(QObject):
     done = Signal(object, str)  # (version, package, signature) or None, and why not
+    changed = Signal(str)  # a different version is the newest one now
 
 
 class _DownloadJob(QRunnable):
-    def __init__(self, sig, prereleases: bool) -> None:
+    def __init__(self, sig, prereleases: bool, expected: str) -> None:
         super().__init__()
-        self.sig, self.prereleases = sig, prereleases
+        self.sig, self.prereleases, self.expected = sig, prereleases, expected
 
     def run(self) -> None:
         try:
-            self.sig.done.emit(updater.download(prereleases=self.prereleases), "")
+            self.sig.done.emit(updater.download(prereleases=self.prereleases, expected=self.expected), "")
+        except updater.VersionChanged as e:
+            self.sig.changed.emit(e.version)
         except Exception as e:  # noqa: BLE001 - every failure is shown to the user
             self.sig.done.emit(None, str(e))
 
@@ -231,6 +234,7 @@ class Tray(QObject):
         QTimer.singleShot(5_000 if updater.mode() == "bridge" else 30_000, lambda: self.check_update(manual=False))
         self.download_sig = _DownloadSignal()
         self.download_sig.done.connect(self._downloaded)
+        self.download_sig.changed.connect(self._version_changed)
         self.install_watch = QTimer(self)
         self.install_watch.timeout.connect(self._watch_installation)
         self.installed_timer = QTimer(self)
@@ -484,23 +488,30 @@ class Tray(QObject):
         box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         box.setDefaultButton(QMessageBox.Yes)  # the password prompt is the real confirmation
 
+        asked = self.update_version  # exactly this one is installed, even if the offer changes while the box is open
+
         def answered(result: int) -> None:
             self.update_box = None
             box.deleteLater()
             if result == QMessageBox.Yes.value:
-                self._install_update()
+                self._install_update(asked)
 
         box.finished.connect(answered)
         self.update_box = box
         self._track_dialog(box)
         box.show()
 
-    def _install_update(self) -> None:
+    def _install_update(self, version: str) -> None:
         if self._installing:
             return
         self._installing = True
         notify.notify("Update", "Downloading and checking the package…", kind="info")
-        self.pool.start(_DownloadJob(self.download_sig, self.settings.update_prereleases))
+        self.pool.start(_DownloadJob(self.download_sig, self.settings.update_prereleases, version))
+
+    def _version_changed(self, version: str) -> None:
+        self._installing = False
+        self._offer_update(version)
+        self.ask_install()  # ask again, for what is there now
 
     def _downloaded(self, result, error: str) -> None:
         self._installing = False

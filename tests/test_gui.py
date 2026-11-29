@@ -387,6 +387,21 @@ class GuiTest(unittest.TestCase):
             pump(lambda: check.called and not tray._update_running, 5)
             self.assertEqual(tray.update_version, "0.2.1")
 
+    def test_a_version_published_meanwhile_is_asked_about_again(self):
+        from PySide6.QtWidgets import QMessageBox
+        tray = self._tray()
+        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
+             mock.patch.object(appmod.updater, "download", side_effect=appmod.updater.VersionChanged("0.2.4")) as get, \
+             mock.patch.object(appmod.terminal, "run_update") as run:
+            tray._offer_update("0.2.3")
+            tray.ask_install()
+            tray.update_box.button(QMessageBox.Yes).click()
+            pump(lambda: tray.update_box is not None and "0.2.4" in tray.update_box.text(), 5)
+            self.assertEqual(get.call_args.kwargs["expected"], "0.2.3")
+            run.assert_not_called()
+            self.assertFalse(tray._installing)
+            tray.update_box.button(QMessageBox.No).click()
+
     def _open_tour(self):
         tray = self._tray(tour=True)
         pump(lambda: tray.tour_dlg is not None, 3)

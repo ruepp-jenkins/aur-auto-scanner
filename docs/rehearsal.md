@@ -72,7 +72,9 @@ gh release create v0.2.1 --repo YOUR-NAME/FORK-NAME --target rehearsal-new --tit
 ## 5. The other old kind
 
 Versions from 0.0.4 on restart by themselves after their download. To rehearse that, remove everything as in step 6
-(also the releases and tags `v0.2.0` and `v0.2.1` of the fork: `gh release delete v0.2.0 --repo … --cleanup-tag`), delete
+(also the releases and tags `v0.2.0` and `v0.2.1` of the fork: `gh release delete v0.2.0 --repo … --cleanup-tag`, and the
+fork's branch, because the next run creates it anew with another key:
+`git push https://github.com/YOUR-NAME/FORK-NAME.git --delete rehearsal-new`), delete
 `~/cachy-sec-rehearsal` and start again at step 2 with `scripts/rehearsal.sh YOUR-NAME/FORK-NAME v0.1.20`.
 
 ## 6. Clean up

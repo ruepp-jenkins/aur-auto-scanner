@@ -35,13 +35,16 @@ Click the icon or the entry, answer **Yes**, and:
 
 If pacman cannot download new dependencies, update the system first (`sudo pacman -Syu`) and try again.
 
-The app also restarts when you install a new package yourself. By hand (the question window shows this command, too):
+The app also restarts when you install a new package yourself. The question window shows the command for exactly the
+offered version. In general, with the version you want:
 
 ```bash
-cd /tmp && curl -LO https://github.com/ruepp-jenkins/cachyos-security-scanner/releases/latest/download/cachy-security-scanner.pkg.tar.zst && sudo pacman -U cachy-security-scanner.pkg.tar.zst
+VERSION=0.2.0   # from the releases page; see "Version lines" below
+cd /tmp && curl -LO https://github.com/ruepp-jenkins/cachyos-security-scanner/releases/download/v$VERSION/cachy-security-scanner.pkg.tar.zst && sudo pacman -U cachy-security-scanner.pkg.tar.zst
 ```
 
-This way skips the signature check of the app.
+Take the newest version of your own [version line](#-version-lines), not simply the latest release: by hand nothing
+stops you from skipping the step that prepares the next line. This way also skips the signature check of the app.
 
 ## 🪜 Version lines
 
@@ -93,7 +96,7 @@ the same way, **one last time**. After that the app says **New package needed**:
 - Versions 0.0.1 to 0.0.3 do not restart by themselves after the download: use *Restart to apply update*, or log in again.
 - If you had automatic updates switched off, use *Check for app updates* once.
 - You may refuse: scanning continues, but **there are no further updates** until the package is installed.
-- The same step by hand: the command above.
+- The same step by hand: the command in the question window, or the one above with the newest **0.2** version.
 
 The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only carry the package. Versions before
 0.2.0 only look at the 20 newest releases: if you wait very long and they find nothing, install the package by hand.

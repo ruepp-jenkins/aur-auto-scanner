@@ -1878,6 +1878,36 @@ class UpdaterTest(unittest.TestCase):
             with self.assertRaises(updater.UpdateError):
                 self._download(rel, blobs, "")  # no key: fail closed
 
+    def test_download_is_the_agreed_version_and_leaves_earlier_attempts_alone(self):
+        with mock.patch.object(updater, "__version__", "1.0.0"):
+            rel, blobs = self._release("1.1.0")
+            first = self._download(rel, blobs, self.pub)[1]
+            second = self._download(rel, blobs, self.pub)[1]
+            self.assertNotEqual(first.parent, second.parent)
+            self.assertTrue(first.is_file() and second.is_file())  # a waiting terminal still finds its files
+            os.utime(first.parent, (1, 1))
+            self._download(rel, blobs, self.pub)
+            self.assertFalse(first.parent.exists())  # old ones are removed
+            with mock.patch.object(updater, "latest_release", return_value=rel), \
+                 mock.patch.object(updater, "_get") as get, self.assertRaises(updater.VersionChanged) as ctx:
+                updater.download(self.pub, expected="1.0.5")
+            self.assertEqual(ctx.exception.version, "1.1.0")
+            get.assert_not_called()
+
+    def test_relaunch_keeps_the_session_variables_without_putting_values_on_the_command_line(self):
+        env = {"XDG_CONFIG_HOME": "/x/cfg", "https_proxy": "http://user:secret@proxy", "PYTHONPATH": "/bad",
+               "CACHY_SEC_SUPERVISED": "1"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(updater.shutil, "which", return_value="/usr/bin/systemd-run"), \
+             mock.patch.object(updater.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            self.assertTrue(updater.relaunch())
+        cmd, given = run.call_args.args[0], run.call_args.kwargs["env"]
+        self.assertIn("--setenv=XDG_CONFIG_HOME", cmd)
+        self.assertIn("--setenv=https_proxy", cmd)
+        self.assertNotIn("secret", " ".join(cmd))
+        self.assertEqual(given["https_proxy"], env["https_proxy"])
+        self.assertNotIn("PYTHONPATH", given)
+        self.assertNotIn("CACHY_SEC_SUPERVISED", given)
+
     def test_modes_and_what_an_update_must_be_newer_than(self):
         updates = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}), \

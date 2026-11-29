@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,12 +38,24 @@ PAGE_SIZE, MAX_PAGES = 30, 20  # of the release list
 DB_LOCK = Path("/var/lib/pacman/db.lck")
 ALLOWED_HOST_SUFFIXES = ("github.com", "githubusercontent.com")
 MAX_DOWNLOAD = 20 * 1024 * 1024
-DISPLAY_VARIABLES = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE",
-                     "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+# what a restarted app needs from this session; systemd would start it with the user manager's environment only
+KEPT_VARIABLES = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE",
+                  "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                  "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES",
+                  "http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY",
+                  "NO_PROXY")
 
 
 class UpdateError(Exception):
     pass
+
+
+class VersionChanged(UpdateError):
+    """Another release is the newest one now than the one the user agreed to."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(f"version {version} was published in the meantime")
+        self.version = version
 
 
 @dataclass
@@ -214,21 +227,37 @@ def check_available(prereleases: bool = False) -> tuple[str, str]:
         return "error", str(e)
 
 
-def download(pubkey: str | None = None, prereleases: bool = False) -> tuple[str, Path, Path]:
-    """(version, package, signature) of the newest release, checked already. The root helper checks them again."""
+def download(pubkey: str | None = None, prereleases: bool = False, expected: str = "") -> tuple[str, Path, Path]:
+    """(version, package, signature) of the newest release, checked already. The root helper checks them again.
+    `expected`: the version the user agreed to; another one raises VersionChanged and nothing is downloaded."""
     rel = latest_release(prereleases)
     if rel is None or not is_newer(rel.version):
         raise UpdateError("no newer release found")
+    if expected and rel.version != expected:
+        raise VersionChanged(rel.version)
     signature = _get(rel.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)
     package = _get(rel.assets[PACKAGE_ASSET], install_update.MAX_PACKAGE)
     verify_signature(package, signature, pubkey, namespace=install_update.NAMESPACE)
-    folder = download_dir()
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
+    # A folder of its own: a terminal of an earlier attempt may still wait for the password and read its files.
+    download_dir().mkdir(parents=True, exist_ok=True)
+    _remove_old_downloads()
+    folder = Path(tempfile.mkdtemp(prefix=f"{rel.version}-", dir=download_dir()))
     package_file, signature_file = folder / PACKAGE_ASSET, folder / SIGNATURE_ASSET
     package_file.write_bytes(package)
     signature_file.write_bytes(signature)
     return rel.version, package_file, signature_file
+
+
+def _remove_old_downloads(older_than_s: float = 24 * 3600) -> None:
+    for entry in download_dir().iterdir():
+        try:
+            if time.time() - entry.lstat().st_mtime > older_than_s:
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    entry.unlink()
+        except OSError:
+            continue
 
 
 def install_command(package: Path, signature: Path) -> list[str]:
@@ -258,7 +287,8 @@ def relaunch() -> bool:
     """Start the installed launcher independently of this process and its supervisor."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", SUPERVISED_ENV)}
     if shutil.which("systemd-run"):  # its own unit: the end of the old one must not take the new app with it
-        setenv = [f"--setenv={k}={env[k]}" for k in DISPLAY_VARIABLES if k in env]
+        # names only: systemd-run takes the values from its environment, so a proxy password is on no command line
+        setenv = [f"--setenv={k}" for k in KEPT_VARIABLES if k in env]
         try:
             if subprocess.run(["systemd-run", "--user", "--collect", "--quiet", *setenv, LAUNCHER], env=env,
                               capture_output=True, timeout=30).returncode == 0:
