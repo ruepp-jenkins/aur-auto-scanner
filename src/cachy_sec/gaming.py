@@ -6,7 +6,8 @@ from pathlib import Path
 from .scanners.base import run
 
 # Process names (comm, max 15 chars) that indicate an active gaming session.
-GAMING_PROCS = {"gamescope", "gamescope-wl", "gamescopereaper", "lutris-wrapper"}
+GAMING_PROCS = {"gamescope", "gamescope-wl", "gamescopereaper"}
+LUTRIS_PREFIX = "lutris-wrapper"  # may carry a suffix: Lutris can rename the process to "lutris-wrapper: <game>"
 # Steam starts every game as `reaper SteamLaunch AppId=... -- game`. The name alone is not enough: other programs are
 # called reaper, too (e.g. the REAPER audio workstation, which would count as a game all day).
 STEAM_REAPER, STEAM_LAUNCH = "reaper", b"SteamLaunch"
@@ -19,7 +20,7 @@ def _comms(proc: Path = Path("/proc")) -> set[str]:
     for d in proc.iterdir():
         if d.name.isdigit():
             try:
-                names.add((d / "comm").read_text().strip())
+                names.add((d / "comm").read_text(errors="replace").strip())
             except OSError:
                 continue
     return names
@@ -29,7 +30,7 @@ def _steam_game_running(proc: Path) -> bool:
     for d in proc.iterdir():
         if d.name.isdigit():
             try:
-                if ((d / "comm").read_text().strip() == STEAM_REAPER
+                if ((d / "comm").read_text(errors="replace").strip() == STEAM_REAPER
                         and STEAM_LAUNCH in (d / "cmdline").read_bytes().split(b"\0")):
                     return True
             except OSError:
@@ -40,14 +41,14 @@ def _steam_game_running(proc: Path) -> bool:
 def gamemode_in_use() -> bool:
     """`gamemoded -s` says "gamemode is active" while a game has GameMode requested. No answer counts as not gaming,
     so that a broken GameMode can never stop the scans."""
-    code, out = run([GAMEMODE_DAEMON, "-s"], 10)
+    code, out = run([GAMEMODE_DAEMON, "-s"], 2)  # short: it is also asked on the GUI thread
     return code == 0 and "gamemode is active" in out
 
 
 def gaming_active(proc: Path = Path("/proc")) -> bool:
     try:
         names = _comms(proc)
-        if names & GAMING_PROCS or (STEAM_REAPER in names and _steam_game_running(proc)):
+        if names & GAMING_PROCS or any(n.startswith(LUTRIS_PREFIX) for n in names) or (STEAM_REAPER in names and _steam_game_running(proc)):
             return True
     except OSError:
         return False

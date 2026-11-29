@@ -132,6 +132,40 @@ class GuiTest(unittest.TestCase):
         self.assertIn("prepare()", fetch_confirm.text())
         self.assertIn("scanner-lifecycle.md#-packages", fetch_confirm.text())
 
+    def test_waiting_binary_scan_stays_until_one_succeeded(self):
+        tray = self._tray()
+        tray.deferred.add("binaries", "package change")
+        tray._binary_mark = tray.deferred.mark("binaries")
+        for state in ("cancelled", "error", "unavailable"):
+            tray._binary_finished(state, "x")
+            self.assertEqual(tray.deferred.triggers("binaries"), ["package change"], state)
+        self.assertGreater(tray._binary_retry_at, time.monotonic())
+        tray.deferred.add("binaries", "package change")  # arrived while the next scan ran: not covered by it
+        tray._binary_finished("clean", "ok")
+        self.assertTrue(tray.deferred.triggers("binaries"))
+        tray._binary_mark = tray.deferred.mark("binaries")
+        tray._binary_finished("clean", "ok")
+        self.assertEqual(tray.deferred.items, {})
+
+    def test_unclosed_tour_still_holds_scans_after_a_restart(self):
+        tray, tour = self._open_tour()
+        tray.scan(manual=True)  # leaves a history entry
+        pump(lambda: not tray.busy and tray.last_report is not None)
+        again = self._tray(tour=True)
+        self.assertTrue(again._holding)
+        pump(lambda: again.tour_dlg is not None, 3)
+        again.tour_dlg.reject()
+        pump(lambda: again.tour_dlg is None, 3)
+        self.assertFalse(again._tour_marker.exists())
+
+    def test_tour_shown_again_does_not_bring_the_helper_hint_back(self):
+        tray = self._tray()
+        with mock.patch.object(tray, "check_helpers") as check:
+            tray.open_tour()
+            tray.tour_dlg.reject()
+            pump(lambda: tray.tour_dlg is None, 3)
+        check.assert_not_called()
+
     def _tray(self, tour: bool = False):
         if not tour:  # most tests are about an installation whose welcome tour is long done
             s = st.Settings.load()

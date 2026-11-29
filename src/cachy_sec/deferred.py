@@ -28,18 +28,26 @@ class Deferred:
             for kind in (PACKAGES, BINARIES):
                 if kind in data:
                     since, triggers = float(data[kind]["since"]), [str(t) for t in data[kind]["triggers"]]
-                    self.items[kind] = {"since": since, "triggers": triggers}
+                    self.items[kind] = {"since": since, "triggers": triggers, "adds": 0}
         except (OSError, ValueError, TypeError, KeyError):
             pass  # missing or broken: nothing is waiting
 
     def add(self, kind: str, trigger: str) -> None:
         """A later trigger does not restart the clock: the first one that waits decides when the limit is reached."""
-        item = self.items.setdefault(kind, {"since": time.time(), "triggers": []})
+        item = self.items.setdefault(kind, {"since": time.time(), "triggers": [], "adds": 0})
+        item["adds"] += 1
         if trigger not in item["triggers"]:
             item["triggers"].append(trigger)
         self._save()
 
-    def drop(self, kind: str) -> None:
+    def mark(self, kind: str) -> int:
+        """What is waiting right now; hand it to drop() when a scan started now has succeeded."""
+        return self.items.get(kind, {}).get("adds", 0)
+
+    def drop(self, kind: str, mark: int | None = None) -> None:
+        """With a mark: keep the entry if something was added since then (that scan does not cover it)."""
+        if mark is not None and self.mark(kind) != mark:
+            return
         if self.items.pop(kind, None) is not None:
             self._save()
 

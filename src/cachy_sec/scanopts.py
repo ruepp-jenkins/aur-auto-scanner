@@ -130,7 +130,9 @@ AUR_SCAN = Spec(
             "Findings below this level are not reported at all. 'all' = no limit. (upstream: --severity)",
             ("all",) + SEVERITIES),
         Opt("aur_scan_rescan", "bool", "Fetch the PKGBUILDs from the AUR again instead of using the helper's cache",
-            "Needs network access and takes longer. (upstream: system --rescan)"),
+            "Needs network access and takes longer. Not recommended for normal scans: it looks at the current AUR "
+            "version instead of the installed one, and 'Download and unpack missing packages' then has no effect. "
+            "(upstream: system --rescan)"),
     ),
     "aur_scan_extra_args",
     DENY_AUR_SCAN,

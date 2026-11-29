@@ -41,6 +41,7 @@ All paths follow the XDG standard; the defaults are shown.
 | File | Content |
 |---|---|
 | `settings.json` | all [settings](settings.md); plain JSON, editable while the app is closed. Written when you save the settings or close the welcome tour |
+| `tour-pending` | empty marker on a new installation until the welcome tour is closed; automatic scans wait while it exists |
 | `ignored_findings.json` | entries you accepted with *Ignore* (package + version + rule) |
 
 ### Data – `~/.local/share/cachy-security-scanner/`
@@ -86,7 +87,7 @@ The app writes **nothing** outside these places, except what the external tools 
 
 | Source | Why |
 |---|---|
-| `/proc/*/comm`, `/proc/<pid>/cmdline` | detect gaming mode (names such as `gamescope`, `lutris-wrapper`; for processes called `reaper` the arguments are read to see whether it is Steam starting a game; if `gamemoded` runs, `gamemoded -s` is asked whether it is in use); nothing else is read from processes |
+| `/proc/*/comm`, `/proc/<pid>/cmdline` | detect gaming mode (names such as `gamescope` or starting with `lutris-wrapper`; for processes called `reaper` the arguments are read to see whether it is Steam starting a game; if `gamemoded` runs, `gamemoded -s` is asked whether it is in use); nothing else is read from processes |
 | `/sys/class/power_supply/*` | detect battery operation |
 | output of `pacman -Qm` | list of foreign (AUR) packages with versions for the blocklist and for version binding |
 | `.SRCINFO` next to a scanned PKGBUILD (AUR helper cache, e.g. `~/.cache/yay/<pkg>`, `~/.cache/paru/…`) | the version that was actually scanned |

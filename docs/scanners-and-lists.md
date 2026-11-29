@@ -2,7 +2,8 @@
 
 ← [Help overview](README.md)
 
-The app does not detect anything by itself. This page explains **who does what**, how reliable each part is, and how the
+The detection is done by external scanners; the only matching the app does itself is against its
+[community blocklist](#-community-lists). This page explains **who does what**, how reliable each part is, and how the
 two community lists work.
 
 ## 🔧 The scanners

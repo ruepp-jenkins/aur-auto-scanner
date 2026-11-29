@@ -50,7 +50,9 @@ RECOMMENDED: dict[str, dict] = {
         ],
         "effects": "This is a heuristic scanner: expect findings that turn out to be harmless. The first scan builds "
                    "the program with Rust, which takes a few minutes (not needed if the AUR package aur-scanner is "
-                   "installed). Downloading missing packages is a separate choice on the next page.",
+                   "installed).<br><b>Not changed:</b> \"Download and unpack missing packages\". Without it, packages that "
+                   "no helper cache holds are not checked. It is your own choice (next page, or the settings): consider it "
+                   "when the scan history names skipped packages.",
     },
     "clamd": {
         "title": "ClamAV",
@@ -233,7 +235,7 @@ class TourDialog(QDialog):
                             "version. <b>Risk:</b> a wrong or abused entry can <b>hide a real threat</b> (for "
                             "<tt>-git</tt> packages also in newer code with the same version). Every hidden finding is "
                             "noted in the scan log.", indent=24))
-        self.fetch_missing = QCheckBox("Download missing AUR packages (for aur-scan)")
+        self.fetch_missing = QCheckBox("Download and unpack missing AUR packages (for aur-scan)")
         self.fetch_missing.setChecked(self.s.aur_scan_fetch_missing)
         fetch_confirm.guard(self.fetch_missing)
         lay.addWidget(self.fetch_missing)

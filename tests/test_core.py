@@ -725,6 +725,10 @@ class GamingTest(unittest.TestCase):
             self.assertTrue(gaming.gaming_active(self._proc("gamescope")))
             game = self._proc("reaper", cmdline=("/steam/reaper", "SteamLaunch", "AppId=620", "--", "game"))
             self.assertTrue(gaming.gaming_active(game))
+            self.assertTrue(gaming.gaming_active(self._proc("lutris-wrapper:")))
+            odd = self._proc("bash")
+            (odd / "100" / "comm").write_bytes(b"Spiel \xc3\n")  # a name cut in the middle of a character
+            self.assertFalse(gaming.gaming_active(odd))
             # the REAPER audio workstation is not a game
             self.assertFalse(gaming.gaming_active(self._proc("reaper", cmdline=("/opt/REAPER/reaper", "song.rpp"))))
             self.assertFalse(gaming.gaming_active(self._proc("steam", "bash")))

@@ -20,8 +20,9 @@ external tools. Removal of flagged packages is optional and always needs your cl
 
 ## Which projects do the AUR scans?
 
-This app does not detect anything itself. The AUR scans are done by these independent open-source projects; this app
-only runs them, keeps them up to date and shows their results. All credit for the detection goes to their authors.
+The AUR scans are done by these independent open-source projects; this app runs them, keeps them up to date and shows
+their results. All credit for the detection goes to their authors. The only matching the app does itself is against the
+project's own [community blocklist](docs/scanners-and-lists.md#-community-lists).
 
 | Project | Repository | What it does | License |
 |---|---|---|---|

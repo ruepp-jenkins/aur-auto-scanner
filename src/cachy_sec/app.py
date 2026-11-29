@@ -115,6 +115,8 @@ class Tray(QObject):
         self._binary_next: tuple[str, bool, bool] | None = None  # (trigger, manual, ignore_gaming) during a binary scan
         self.deferred = deferred.Deferred()  # automatic scans that wait for the end of a game
         self._scan_trigger, self._scan_ignores_gaming = "", False  # of the package scan that runs
+        self._binary_mark = 0  # what was waiting when the running binary scan started
+        self._binary_retry_at = 0.0  # a waiting binary scan that failed is not retried before this (monotonic)
         self._last_binary_error = ""
         self.rescan_pending = False
         self._unsaved = False  # True while the last settings save failed
@@ -137,7 +139,16 @@ class Tray(QObject):
         self.tour_dlg = None
         # A new installation (nothing saved, nothing ever scanned): automatic scans wait for the welcome tour, so that
         # only what the user chose there runs. Existing installations keep scanning while the tour is shown.
-        self._holding = (not self.settings.tour_done and not config_path().is_file() and not history.list_entries())
+        # The marker keeps this so over a restart: a manual scan or a saved setting must not end the waiting.
+        self._tour_marker = config_path().with_name("tour-pending")
+        self._holding = not self.settings.tour_done and (
+            self._tour_marker.is_file() or (not config_path().is_file() and not history.list_entries()))
+        if self._holding:
+            try:
+                self._tour_marker.parent.mkdir(parents=True, exist_ok=True)
+                self._tour_marker.touch()
+            except OSError:
+                pass
         self._held_scans: set[str] = set()  # triggers that arrived meanwhile; they are caught up
         self._held_binary: set[str] = set()
 
@@ -215,10 +226,8 @@ class Tray(QObject):
         self.lists_timer.timeout.connect(lambda: self.refresh_lists(False))
         self.lists_timer.start(LISTS_POLL_MS)
         self.deferred_timer = QTimer(self)
-        self.deferred_timer.timeout.connect(self._run_deferred)
-        self.deferred_timer.start(DEFERRED_POLL_MS)
-        QTimer.singleShot(3000, lambda: self.refresh_lists(scheduler.scan_at_startup(self.settings)
-                                                           or scheduler.binary_at_startup(self.settings), force=True))
+        self.deferred_timer.timeout.connect(self._run_deferred)  # started with the start-up scans
+        QTimer.singleShot(3000, lambda: self.refresh_lists(True, force=True))
 
     def _reload_settings(self) -> None:
         """The saved file is the source of truth (another instance or an earlier run may have changed it),
@@ -249,6 +258,8 @@ class Tray(QObject):
             QTimer.singleShot(self.settings.startup_delay_minutes * 60_000, self._startup_scans)
 
     def _startup_scans(self) -> None:
+        """After the lists are fresh and the start-up delay has passed; also for what waited since an earlier run."""
+        self.deferred_timer.start(DEFERRED_POLL_MS)
         self._reload_settings()
         if scheduler.scan_at_startup(self.settings):
             self.scan(manual=False, trigger="startup")
@@ -290,7 +301,7 @@ class Tray(QObject):
                 self._binary_next = (trigger, manual, ignore_gaming)
                 clamd.cancel_background()  # if it cannot be cancelled (just ending), the new one starts when it ends
             return
-        self.deferred.drop(deferred.BINARIES)  # this scan covers whatever waited
+        self._binary_mark = self.deferred.mark(deferred.BINARIES)  # covered, but only once the scan has succeeded
         self.binary_busy = True
         self._refresh_tray()
         paths, low = list(s.binary_scan_paths), s.binary_low_priority
@@ -308,6 +319,10 @@ class Tray(QObject):
 
     def _binary_finished(self, state: str, msg: str) -> None:
         self.binary_busy = False
+        if state in ("clean", "threats"):
+            self.deferred.drop(deferred.BINARIES, self._binary_mark)
+        elif state != "cancelled":
+            self._binary_retry_at = time.monotonic() + scheduler.RETRY_AFTER_FAILURE_S
         nxt, self._binary_next = self._binary_next, None
         if nxt:  # a newer trigger arrived while this scan ran: its result is outdated, scan again
             if state != "cancelled":  # it was finishing anyway; still report what it found
@@ -466,6 +481,8 @@ class Tray(QObject):
                 self.deferred.drop(kind)
                 continue
             late = self.deferred.overdue(kind)
+            if kind == deferred.BINARIES and time.monotonic() < self._binary_retry_at:
+                continue
             if not busy() and not engine.skip_reason(s, manual=False, ignore_gaming=late):
                 start(trigger, late)
 
@@ -692,19 +709,25 @@ class Tray(QObject):
         self.tour_dlg = None
         dlg.deleteLater()
         self._reload_settings()
+        first_time = not self.settings.tour_done
         if save_choices:
             chosen = dlg.result_settings()
             chosen.warn_other_aur_helper = self.settings.warn_other_aur_helper  # a hint window may have changed it
             self.settings = chosen
         self.settings.tour_done = True
         self._save_settings()
+        try:
+            self._tour_marker.unlink(missing_ok=True)
+        except OSError:
+            pass
         self._apply_settings()
         self.refresh_lists(False)
         self._release_held()
         if save_choices and dlg.wants_settings:
             self.open_settings()
-            self.settings_dlg.finished.connect(lambda _: QTimer.singleShot(0, self.check_helpers))
-        else:
+            if first_time:
+                self.settings_dlg.finished.connect(lambda _: QTimer.singleShot(0, self.check_helpers))
+        elif first_time:  # shown again later: the hint had its turn at start
             self.check_helpers()  # the AUR helper hint comes after the tour
 
     def _release_held(self) -> None:

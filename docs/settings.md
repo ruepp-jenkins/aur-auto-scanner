@@ -38,14 +38,14 @@ are usable only while the box is ticked. In the table they are listed as separat
 | **Scan at regular intervals** (`scan_periodic`) | on | A scan every *Every* period, counted from the start of the app. |
 | **Every** (`interval_minutes`) | 6 hours | The period, entered as a number plus unit (minutes, hours, days or weeks). Allowed: 15 minutes to 52 weeks. |
 | **Update scanner sources before each scan** (`update_sources_before_scan`) | on | Before a scan the app updates the scanner programs it manages itself: it runs `git pull` on `aur-malware-check` and, if `aur-scan` is not installed from the AUR, switches `ks-aur-scanner` to its newest stable release (rebuilding it when that changed). A broken checkout is deleted and cloned again. This does **not** control the community lists (they have their own schedule) nor the app's own updates. |
-| **Postpone automatic scans in gaming mode** (`skip_in_gaming_mode`) | on | Automatic scans wait while one of these processes runs: `gamescope` / `gamescope-wl` / `gamescopereaper`, Steam's `reaper SteamLaunch …` (a game started through Steam; other programs called `reaper` do not count), `lutris-wrapper`; or while [GameMode](https://github.com/FeralInteractive/gamemode) is in use (`gamemoded -s` says *active*; the idle daemon alone does not count). An open Steam or Lutris window without a running game does not count, and games started in other ways without GameMode or gamescope are not noticed. A postponed scan is recorded in the history as *skipped* and is caught up when the game has ended (checked every minute). Because any program can imitate these processes, a scan waits **6 hours at most**: then it runs although a game still seems to be running. The waiting scans are remembered across restarts. Manual scans are never postponed. |
+| **Postpone automatic scans in gaming mode** (`skip_in_gaming_mode`) | on | Automatic scans wait while one of these processes runs: `gamescope` / `gamescope-wl` / `gamescopereaper`, Steam's `reaper SteamLaunch …` (a game started through Steam; other programs called `reaper` do not count), processes whose name starts with `lutris-wrapper`; or while [GameMode](https://github.com/FeralInteractive/gamemode) is in use (`gamemoded -s` says *active*; the idle daemon alone does not count). An open Steam or Lutris window without a running game does not count, and games started in other ways without GameMode or gamescope are not noticed. A postponed scan is recorded in the history as *skipped* and is caught up when the game has ended (checked every minute). Because any program can imitate these processes, a scan waits **6 hours at most**: then it runs although a game still seems to be running. The waiting scans are remembered across restarts (they are then caught up after the start-up scans); a binary scan stays waiting until one has succeeded, with an hour between failed attempts. Manual scans are never postponed. |
 | **Skip automatic scans on battery** (`skip_on_battery`) | off | Skips automatic scans while no AC adapter is connected (laptops). Manual scans still run. |
 | **Run scans with low priority** (`low_priority_scans`) | on | Runs the scanners, their `git` updates and the `aur-scan` build with `nice -n 19` (lowest CPU priority) and `ionice -c 2 -n 7` (lowest best-effort I/O priority), so a scan does not slow down your work or a game. Scans may take somewhat longer on a busy machine. If `nice` or `ionice` (util-linux / coreutils) is missing the commands simply run normally. The ClamAV binary scan has its own switch, see [below](#binary-scan-with-clamav). |
 | **Also notify when nothing was found** (`notify_when_clean`) | off | Automatic scans only notify you about new or changed findings and about errors. With this on, a clean automatic scan shows a short notification too. Manual scans (*Check for compromised packages now*) always report their result, clean or not. |
 
 ## AUR scanners
 
-The app does not detect anything itself; it runs external tools and shows their results. Each enabled scanner runs on every
+The app runs external tools and shows their results; the only matching it does itself is against its community blocklist. Each enabled scanner runs on every
 scan and gets **its own entry** in the [history](#general). A scanner that is switched off is never run,
 cloned, built or downloaded. A scanner that is switched on but cannot run (missing tool, failed build) is reported as an
 **error** and the scan counts as incomplete (red tray icon); the reason is in the history.
@@ -80,7 +80,7 @@ fields of that window; **OK** takes the values over into the settings window (sa
 |---|---|---|---|
 | **Treat findings from this severity up as a detection** (`aur_scan_fail_on`) | high | `--fail-on` | One of `critical`, `high`, `medium`, `low`, `info`. Lower values detect more and produce more false positives. |
 | **Only report findings from this severity up** (`aur_scan_min_severity`) | all | `--severity` | `all` or one of the levels above; findings below it are not reported at all. |
-| **Fetch the PKGBUILDs from the AUR again instead of using the helper's cache** (`aur_scan_rescan`) | off | `system --rescan` | Instead of the cache of your AUR helper (for **all** packages, without their sources; nothing is kept). Needs network access and takes longer. Ignored and listed findings bound to a version are not hidden then, because the scanned version is unknown. |
+| **Fetch the PKGBUILDs from the AUR again instead of using the helper's cache** (`aur_scan_rescan`) | off | `system --rescan` | Instead of the cache of your AUR helper (for **all** packages, without their sources; nothing is kept). Needs network access and takes longer. Ignored and listed findings bound to a version are not hidden then, because the scanned version is unknown. **Not recommended for normal scans:** it checks the current AUR version instead of the installed one, and `aur_scan_fetch_missing` then has no effect, because no package is skipped. |
 | **Extra arguments** (`aur_scan_extra_args`) | empty | | See [extra arguments](#extra-arguments). |
 
 ### ClamAV (clamdscan)
@@ -208,6 +208,7 @@ The dialog scrolls and never grows taller than your screen; **Show welcome tour*
 | What | Location |
 |---|---|
 | Settings | `~/.config/cachy-security-scanner/settings.json` |
+| Welcome tour not closed yet (new installation) | `~/.config/cachy-security-scanner/tour-pending` |
 | Accepted findings | `~/.config/cachy-security-scanner/ignored_findings.json` |
 | Scan history and logs | `~/.local/share/cachy-security-scanner/history/` |
 | Cloned scanner repositories | `~/.local/share/cachy-security-scanner/vendor/` |
