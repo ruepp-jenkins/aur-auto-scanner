@@ -46,7 +46,7 @@ The release must then show the package, its `.sshsig`, the `PKGBUILD`, the archi
 Start the app from the application menu and tick off:
 
 - [ ] After about 30 s the old version downloads the update. With 0.0.2 you then click *Restart to apply update*.
-- [ ] The **second tray icon** appears without any window or notification. Is it visible, or in the hidden-icons area?
+- [ ] The **second tray icon** appears with the notification *New package needed* and without any window. Is it visible, or in the hidden-icons area?
 - [ ] *About* says that the installed package is still old.
 - [ ] Click the icon: a terminal opens, explains the step and shows download, signature and command.
 - [ ] At the password prompt first **close the terminal**: nothing is installed, the app still offers the update.

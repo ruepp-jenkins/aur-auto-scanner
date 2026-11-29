@@ -304,15 +304,18 @@ class GuiTest(unittest.TestCase):
             self.assertEqual(exits, [75])  # idle: restart requested
             tray.settings_dlg = None
 
-    def test_a_new_version_shows_silently_and_one_click_opens_the_update_terminal(self):
+    def test_a_new_version_is_notified_without_a_window_and_one_click_opens_the_terminal(self):
         from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
         tray = self._tray()
         with mock.patch.object(appmod.terminal, "run_update", return_value=True) as run, \
              mock.patch.object(QMessageBox, "show") as popup:
-            for manual in (False, True):  # neither the background check nor the menu entry says more than the icon
-                tray.upd_manual = manual
-                tray._update_done("available", "0.3.0")
-            appmod.notify.notify.assert_not_called()
+            tray.upd_manual = False
+            tray._update_done("available", "0.3.0")
+            tray._update_done("available", "0.3.0")  # the daily check again: no second notification
+            self.assertEqual([c.args[0] for c in appmod.notify.notify.call_args_list], ["Update available"])
+            tray.upd_manual = True  # asked with "Check for app updates": say it again
+            tray._update_done("available", "0.3.0")
+            self.assertEqual(appmod.notify.notify.call_count, 2)
             self.assertTrue(tray.update_tray.isVisible() and tray.act_install.isVisible())
             self.assertIn("0.3.0", tray.act_install.text())
             run.assert_not_called()  # nothing starts by itself

@@ -18,8 +18,9 @@ This page explains how the app learns about new versions, how you install them a
 
 ## Installing an update
 
-When a newer release exists, the app says so **quietly**: no window, no notification.
+When a newer release exists, the app **never opens a window by itself**. You get:
 
+- One notification per version (and again when you use *Check for app updates*).
 - A **second tray icon** (an orange arrow) appears next to the app's icon – your desktop decides where it places it; in
   KDE Plasma it may end up in the hidden-icons area.
 - The tray menu gets the entry **Install update X…**.
@@ -106,7 +107,7 @@ sequenceDiagram
 ## 🚚 Coming from a version before 0.2.0
 
 Older versions downloaded new code into your home folder and ran it on top of the installed package. They receive 0.2.x
-the same way, **one last time**. After that the second tray icon appears right away:
+the same way, **one last time**. After that the app says **New package needed** and shows the second tray icon:
 
 - Click it (or *Install the new package X…*). The terminal explains the step, checks the package and asks for your password. From then on only
   pacman holds the program, and the old download folder is deleted.

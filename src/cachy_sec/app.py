@@ -396,7 +396,7 @@ class Tray(QObject):
             self.check_update(manual=self.upd_manual, force=True)
             return
         if state == "available":
-            self._offer_update(msg)  # silently: the second icon and the menu entry say it
+            self._offer_update(msg, announce=self.upd_manual)  # never a window
             return
         if state == "current":
             self._withdraw_update()
@@ -414,8 +414,10 @@ class Tray(QObject):
         else:
             QTimer.singleShot(0, lambda: self.check_update(manual=False, force=offered))
 
-    def _offer_update(self, version: str) -> None:
-        """Menu entry and second tray icon; no notification, no window."""
+    def _offer_update(self, version: str, announce: bool = False) -> None:
+        """Menu entry, second tray icon and a notification: once per version, or again when `announce` (the user asked
+        with "Check for app updates"). Never a window."""
+        known = version == self.update_version
         self.update_version = version
         label = "Install the new package" if updater.mode() == "bridge" else "Install update"
         self.act_install.setText(f"{label} {version}…")
@@ -432,6 +434,14 @@ class Tray(QObject):
         self.update_menu_entry.setText(f"{label} {version}…")
         self.update_tray.setToolTip(f"CachyOS Security Scanner – version {version} is available. Click to install.")
         self.update_tray.show()
+        if known and not announce:
+            return
+        if updater.mode() == "bridge":
+            notify.notify("New package needed", f"Install version {version} with the second tray icon. Until then "
+                          "there are no further updates.", kind="info")
+        else:
+            notify.notify("Update available", f"Version {version} can be installed with the second tray icon or the "
+                          "tray menu.", kind="info")
 
     def _withdraw_update(self) -> None:
         self.update_version = ""
