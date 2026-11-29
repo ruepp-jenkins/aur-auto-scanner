@@ -115,7 +115,7 @@ Limits: a notification can only be clicked while it is still shown – once your
 click may do nothing (the tray icon's left click always works). It needs a `libnotify` with `notify-send --action`
 (current Arch has it); with an older one the notification is shown without the click feature.
 
-![A notification after a finding (screenshot of version 0.0.6)](screenshots/notification.png)
+![A notification after a finding (screenshot of version 0.0.6, title updated to the new name)](screenshots/notification.png)
 
 > 🔕 No notifications at all? You need a notification daemon (KDE Plasma and GNOME have one) and `libnotify`.
 > See [Requirements](setup-requirements.md#-notifications).
