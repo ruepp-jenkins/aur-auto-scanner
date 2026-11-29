@@ -230,8 +230,9 @@ class SettingsDialog(QDialog):
         self.autostart.setChecked(s.autostart)
         root.addWidget(self.autostart)
 
-        self.auto_update = QCheckBox("Check for app updates automatically and install them (signed GitHub releases only)")
-        self.auto_update.setToolTip("Off: no automatic check. The tray entry \"Check for app updates\" still works and asks before it installs.")
+        self.auto_update = QCheckBox("Check for app updates automatically")
+        self.auto_update.setToolTip("At start and once a day. Nothing is installed by itself: a new version is announced, and you start the\n"
+                                    "installation, which asks for your password. Off: use \"Check for app updates\" in the tray menu.")
         self.auto_update.setChecked(s.auto_update)
         root.addWidget(self.auto_update)
 

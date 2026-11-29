@@ -11,6 +11,7 @@ import shutil
 import sys
 
 from . import icons
+from .bootstrap import LAUNCHER
 from pathlib import Path
 
 NAME = "cachy-security-scanner.desktop"
@@ -27,7 +28,8 @@ def _system_files() -> list[Path]:
 
 
 def exec_line() -> str:
-    exe = shutil.which("cachy-security-scanner")
+    # the installed launcher first: a program of the same name in ~/.local/bin must not take its place
+    exe = LAUNCHER if os.path.exists(LAUNCHER) else shutil.which("cachy-security-scanner")
     parts = [exe] if exe else [sys.executable, "-m", "cachy_sec.bootstrap"]
     return " ".join(f'"{p}"' if " " in p else p for p in parts)
 
@@ -35,7 +37,7 @@ def exec_line() -> str:
 def _render(hidden: bool = False) -> str:
     lines = ["[Desktop Entry]", "Type=Application", "Name=CachyOS Security Scanner",
              "Comment=Background scanner for compromised AUR packages", f"Exec={exec_line()}",
-             f"Icon={icons.path(icons.APP)}", "Terminal=false", "X-GNOME-Autostart-Delay=10"]
+             f"Icon={icons.APP if os.path.exists(LAUNCHER) else icons.path(icons.APP)}", "Terminal=false", "X-GNOME-Autostart-Delay=10"]
     if hidden:
         lines.append("Hidden=true")
     return "\n".join(lines) + "\n"

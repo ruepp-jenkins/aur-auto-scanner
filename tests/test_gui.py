@@ -304,6 +304,57 @@ class GuiTest(unittest.TestCase):
             self.assertEqual(exits, [75])  # idle: restart requested
             tray.settings_dlg = None
 
+    def test_a_new_version_is_offered_with_a_second_icon_and_installed_on_yes(self):
+        from PySide6.QtWidgets import QMessageBox
+        tray = self._tray()
+        with mock.patch.object(appmod.updater, "current_version", return_value="0.2.0"), \
+             mock.patch.object(appmod.updater, "mode", return_value="package"), \
+             mock.patch.object(appmod.updater, "download", return_value=("0.3.0", Path("/tmp/p"), Path("/tmp/s"))), \
+             mock.patch.object(appmod.terminal, "run_update", return_value=True) as run:
+            tray._update_done("available", "0.3.0")
+            self.assertTrue(tray.update_tray.isVisible() and tray.act_install.isVisible())
+            self.assertIn("0.3.0", tray.act_install.text())
+            tray._update_done("available", "0.3.0")  # the daily check again: no second notification
+            self.assertEqual([c.args[0] for c in appmod.notify.notify.call_args_list], ["Update available"])
+            tray.ask_install()
+            self.assertIn("password", tray.update_box.text())
+            self.assertIn("sudo pacman -U", tray.update_box.informativeText())
+            tray.update_box.button(QMessageBox.No).click()
+            pump(lambda: tray.update_box is None, 3)
+            run.assert_not_called()
+            tray.ask_install()
+            tray.update_box.button(QMessageBox.Yes).click()
+            pump(lambda: run.called and not tray._installing, 5)
+        self.assertEqual(run.call_args.args[0],
+                         ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
+        self.assertTrue(tray.install_watch.isActive())
+        self.assertEqual(tray._reset_blocker(), "An app update is being checked or installed.")
+        with mock.patch.object(appmod.updater, "installed_changed", return_value="0.3.0"):
+            tray._check_installed()
+        self.assertEqual(tray.pending_version, "0.3.0")
+        self.assertFalse(tray.install_watch.isActive() or tray.update_tray.isVisible() or tray.act_install.isVisible())
+        self.assertTrue(tray.restart_timer.isActive() and tray.act_restart.isVisible())
+        tray.restart_timer.stop()
+
+    def test_restart_without_the_new_supervisor_starts_the_launcher_itself(self):
+        tray = self._tray()
+        with mock.patch.object(appmod.updater, "supervised", return_value=False), \
+             mock.patch.object(appmod.QApplication, "exit") as leave:
+            tray._restart()
+        leave.assert_called_once_with(0)
+        self.assertTrue(tray.relaunch_requested)
+
+    def test_bridge_mode_looks_for_the_package_even_with_checks_off(self):
+        tray = self._tray()
+        tray.settings.auto_update = False
+        with mock.patch.object(appmod.updater, "check_available", return_value=("current", "x")) as check:
+            tray.check_update(manual=False)
+            self.assertFalse(check.called)
+            with mock.patch.object(appmod.updater, "mode", return_value="bridge"):
+                tray.check_update(manual=False)
+                pump(lambda: check.called and not tray._update_running, 5)
+        check.assert_called_once()
+
     def _open_tour(self):
         tray = self._tray(tour=True)
         pump(lambda: tray.tour_dlg is not None, 3)

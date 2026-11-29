@@ -10,7 +10,7 @@ from __future__ import annotations
 import platform
 from urllib.parse import urlencode
 
-from . import __commit__, updater
+from . import __commit__, __version__, updater
 
 NEW_ISSUE = f"https://github.com/{updater.GITHUB_REPO}/issues/new"
 MAX_FIELD = 200  # values come from scanner output (untrusted) and must keep the URL short
@@ -25,7 +25,7 @@ def set_environment(text: str) -> None:
 
 def environment() -> str:
     """The versions block of a report; only the basics as long as nothing was collected."""
-    return _environment or (f"App: {updater.effective_version()}" + (f" (commit {__commit__[:7]})" if __commit__ else "")
+    return _environment or (f"App: {__version__}" + (f" (commit {__commit__[:7]})" if __commit__ else "")
                             + f"\nPython: {platform.python_version()}")
 
 
@@ -65,4 +65,4 @@ def blocklist_url(package: str = "", version: str = "") -> str:
 
 
 def bug_url() -> str:
-    return _url("bug.yml", version=updater.effective_version())
+    return _url("bug.yml", version=__version__)

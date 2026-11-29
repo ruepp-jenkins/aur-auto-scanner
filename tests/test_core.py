@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cachy_sec import engine, scheduler, updater  # noqa: E402
 from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import autostart, blocklist, deferred, fetch_missing, gaming, reset, signedlist  # noqa: E402
+from cachy_sec import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, reset, signedlist, terminal  # noqa: E402
 from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
 from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from cachy_sec.settings import Settings  # noqa: E402
@@ -1797,117 +1797,163 @@ class UpdaterTest(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
-    def _release(self, version="9.9.9", files=None):
-        import io, subprocess, tarfile, hashlib
+    def _release(self, version="9.9.9", key="k", namespace="cachy-security-scanner-package"):
         d = Path(self.tmp.name)
-        buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w:gz") as t:
-            for name, content in (files or {"cachy_sec/__init__.py": f'__version__ = "{version}"\n'}).items():
-                b = content.encode()
-                ti = tarfile.TarInfo(name)
-                ti.size = len(b)
-                t.addfile(ti, io.BytesIO(b))
-        blob = buf.getvalue()
-        name = f"cachy-security-scanner-{version}.tar.gz"
-        sums = f"{hashlib.sha256(blob).hexdigest()}  {name}\n".encode()
-        (d / "SHA256SUMS").write_bytes(sums)
-        subprocess.run(["ssh-keygen", "-Y", "sign", "-q", "-f", str(d / "k"), "-n", "cachy-security-scanner",
-                        str(d / "SHA256SUMS")], check=True)
-        sig = (d / "SHA256SUMS.sig").read_bytes()
-        urls = {name: "https://github.com/x/t", "SHA256SUMS": "https://github.com/x/s", "SHA256SUMS.sig": "https://github.com/x/g"}
-        blobs = {urls[name]: blob, urls["SHA256SUMS"]: sums, urls["SHA256SUMS.sig"]: sig}
+        package = d / "built.pkg.tar.zst"
+        package.write_bytes(b"package " + version.encode())
+        Path(f"{package}.sig").unlink(missing_ok=True)
+        subprocess.run(["ssh-keygen", "-Y", "sign", "-q", "-f", str(d / key), "-n", namespace, str(package)], check=True)
+        urls = {updater.PACKAGE_ASSET: "https://github.com/x/p", updater.SIGNATURE_ASSET: "https://github.com/x/s"}
+        blobs = {urls[updater.PACKAGE_ASSET]: package.read_bytes(),
+                 urls[updater.SIGNATURE_ASSET]: Path(f"{package}.sig").read_bytes()}
         return updater.Release(version, urls), blobs
+
+    def _download(self, rel, blobs, key):
+        with mock.patch.object(updater, "latest_release", return_value=rel), \
+             mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]), \
+             mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.tmp.name + "/cache"}):
+            return updater.download(key)
 
     def test_versions(self):
         self.assertEqual(updater.parse_version("v1.2.3"), (1, 2, 3))
         self.assertIsNone(updater.parse_version("1.2-evil"))
-        self.assertTrue(updater.is_newer("99.0.0"))
-        self.assertFalse(updater.is_newer("0.0.0"))
+        with mock.patch.object(updater, "__version__", "1.2.0"):
+            self.assertTrue(updater.is_newer("1.10.0"))
+            self.assertFalse(updater.is_newer("1.2.0"))
 
-    def test_latest_release_picks_newest_complete_incl_prerelease(self):
+    def test_latest_release_needs_package_and_signature_and_skips_previews(self):
         def rel(tag, names, **kw):
-            return {"tag_name": tag, "draft": False, "prerelease": True, **kw,
+            return {"tag_name": tag, "draft": False, "prerelease": False, **kw,
                     "assets": [{"name": n, "browser_download_url": f"https://github.com/x/{n}"} for n in names]}
-        full = lambda v: [f"cachy-security-scanner-{v}.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"]
-        data = [rel("v0.0.4", []),                       # failed build: no assets
-                rel("v0.0.3", full("0.0.3")),
-                rel("v0.0.9", full("0.0.9"), draft=True),  # drafts are ignored
-                rel("v0.0.2", full("0.0.2"))]
+        full = [updater.PACKAGE_ASSET, updater.SIGNATURE_ASSET]
+        data = [rel("v0.9.0", [updater.PACKAGE_ASSET]),          # not signed
+                rel("v0.8.0", ["cachy-security-scanner-0.8.0.tar.gz", "SHA256SUMS", "SHA256SUMS.sig"]),  # old format only
+                rel("v0.7.0", full, draft=True), rel("v0.6.0", full, prerelease=True),
+                rel("v0.2.0", full), rel("v0.3.0", full), rel("lists", full)]
         with mock.patch.object(updater, "_get", return_value=json.dumps(data).encode()):
-            self.assertEqual(updater.latest_release().version, "0.0.3")
+            self.assertEqual(updater.latest_release().version, "0.3.0")
         with mock.patch.object(updater, "_get", return_value=b"[]"):
             self.assertIsNone(updater.latest_release())
 
-    def test_describe_version_and_pending_update(self):
-        with mock.patch.object(updater, "__version__", "0.0.0"):  # the release workflow stamps a real version first
-            self.assertIn("development build", updater.describe_version())
+    def test_download_keeps_only_a_correctly_signed_package(self):
         with mock.patch.object(updater, "__version__", "1.0.0"):
-            self.assertEqual(updater.describe_version(), "1.0.0")
-            rel, blobs = self._release(version="1.1.0")
-            with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-                updater.install(rel, self.pub)
-            self.assertIn("update 1.1.0 installed", updater.describe_version())
+            rel, blobs = self._release("1.1.0")
+            version, package, signature = self._download(rel, blobs, self.pub)
+            self.assertEqual((version, package.read_bytes()), ("1.1.0", b"package 1.1.0"))
+            self.assertEqual(signature.name, package.name + ".sshsig")
+            self.assertFalse(Path(f"{package}.sig").exists())  # pacman would read that as a PGP signature
+            for broken in (self._release("1.2.0", namespace="cachy-security-scanner")[1],  # signed for something else
+                           {u: b + (b"x" if u.endswith("p") else b"") for u, b in blobs.items()}):
+                with self.assertRaises(updater.UpdateError):
+                    self._download(rel, broken, self.pub)
+            with self.assertRaises(updater.UpdateError):
+                self._download(rel, blobs, "")  # no key: fail closed
 
-    def test_supervised_flag_or_parent_process(self):
-        import os
-        with mock.patch.dict(os.environ, {updater.SUPERVISED_ENV: "1"}):
-            self.assertTrue(updater.supervised())
-        os.environ.pop(updater.SUPERVISED_ENV, None)
-        for parent, expected in (("/usr/bin/python /usr/bin/cachy-security-scanner ", True),   # older supervisor, no env flag
-                                 ("/usr/bin/python -m cachy_sec.bootstrap ", True),
-                                 ("-bash ", False), ("", False)):
-            with mock.patch.object(updater, "_parent_cmdline", return_value=parent):
-                self.assertEqual(updater.supervised(), expected, parent)
+    def test_modes_and_what_an_update_must_be_newer_than(self):
+        updates = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}), \
+             mock.patch.object(updater, "installed_package_version", return_value="0.1.20"):
+            for where, version, expected, compare in (
+                    ("/usr/lib/cachy-security-scanner/cachy_sec/updater.py", "0.2.0", "package", "0.2.0"),
+                    (str(updates / "0.2.0" / "cachy_sec" / "updater.py"), "0.2.0", "bridge", "0.1.20"),
+                    ("/home/x/src/cachy_sec/updater.py", "0.2.0", "source", "0.2.0"),
+                    ("/usr/lib/cachy-security-scanner/cachy_sec/updater.py", "0.0.0", "source", "0.0.0")):
+                with mock.patch.object(updater, "__file__", where), mock.patch.object(updater, "__version__", version):
+                    self.assertEqual((updater.mode(), updater.current_version()), (expected, compare), where)
+        # the old package is behind the very release that is running: it must still be offered
+        with mock.patch.object(updater, "mode", return_value="bridge"), \
+             mock.patch.object(updater, "installed_package_version", return_value="0.1.20"), \
+             mock.patch.object(updater, "latest_release", return_value=updater.Release("0.2.0", {})), \
+             mock.patch.object(updater, "__version__", "0.2.0"):
+            self.assertEqual(updater.check_available(), ("available", "0.2.0"))
+
+    def test_restart_only_after_the_transaction_changed_the_package(self):
+        lock = Path(self.tmp.name) / "db.lck"
+        marker = Path(self.tmp.name) / "new-package"
+        marker.touch()
+        with mock.patch.object(updater, "DB_LOCK", lock), mock.patch.object(updater, "__version__", "0.2.0"), \
+             mock.patch.object(updater, "HELPER", str(marker)), mock.patch.object(updater, "LAUNCHER", str(marker)), \
+             mock.patch.object(updater, "installed_package_version") as installed, \
+             mock.patch.object(updater, "mode") as mode:
+            mode.return_value, installed.return_value = "package", "0.3.0"
+            self.assertEqual(updater.installed_changed("0.2.0"), "0.3.0")
+            self.assertIsNone(updater.installed_changed("0.3.0"))
+            lock.touch()
+            self.assertIsNone(updater.installed_changed("0.2.0"))  # pacman still runs
+            lock.unlink()
+            mode.return_value = "bridge"
+            installed.return_value = "0.1.20"
+            self.assertIsNone(updater.installed_changed("0.1.20"))
+            installed.return_value = "0.2.0"
+            self.assertEqual(updater.installed_changed("0.1.20"), "0.2.0")
+            marker.unlink()  # a package of the old kind would only start this code again
+            self.assertIsNone(updater.installed_changed("0.1.20"))
+
+    def test_installed_package_version_strips_the_release_number(self):
+        for code, out, expected in ((0, "cachy-security-scanner 0.0.2-1\n", "0.0.2"), (1, "", None)):
+            with mock.patch.object(updater.subprocess, "run", return_value=mock.Mock(returncode=code, stdout=out)):
+                self.assertEqual(updater.installed_package_version(), expected)
+
+    def test_commands_for_package_and_bridge(self):
+        pkg, sig = Path("/tmp/p"), Path("/tmp/s")
+        with mock.patch.object(updater, "mode", return_value="package"):
+            self.assertEqual(updater.install_command(pkg, sig),
+                             ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
+        with mock.patch.object(updater, "mode", return_value="bridge"):
+            cmd = updater.install_command(pkg, sig)
+        self.assertEqual(cmd[:4], ["/usr/bin/sudo", "/usr/bin/python", "-I", "-c"])
+        self.assertEqual(cmd[-2:], ["/tmp/p", "/tmp/s"])
+        self.assertIn("def verify", cmd[4])
+        with mock.patch.object(terminal, "find_terminal", return_value=("/usr/bin/konsole", ["-e"])):
+            argv = terminal.update_command(cmd)
+        self.assertEqual(argv[:4], ["/usr/bin/konsole", "-e", "bash", "-c"])
+        self.assertEqual(argv[-len(cmd):], cmd)  # passed as arguments, never part of the script
+        self.assertEqual(subprocess.run(["bash", "-n", "-c", terminal.UPDATE_SCRIPT]).returncode, 0)
+
+    def test_old_download_folder_is_removed_only_by_the_installed_package(self):
+        folder = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
+        folder.mkdir(parents=True)
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}):
+            for kind, remains in (("bridge", True), ("source", True), ("package", False)):
+                with mock.patch.object(updater, "mode", return_value=kind):
+                    updater.cleanup_leftover()
+                self.assertEqual(folder.exists(), remains, kind)
 
     def test_hosts(self):
         self.assertTrue(updater._host_ok("https://objects.githubusercontent.com/x"))
         self.assertFalse(updater._host_ok("https://evilgithub.com/x"))
         self.assertFalse(updater._host_ok("http://github.com/x"))
 
-    def test_install_happy_path(self):
-        rel, blobs = self._release()
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            updater.install(rel, self.pub)
-        v, p = updater.installed_overlay()
-        self.assertEqual(v, "9.9.9")
-        self.assertTrue((p / "cachy_sec" / "__init__.py").is_file())
 
-    def test_fail_closed_without_key(self):
-        rel, blobs = self._release()
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            with self.assertRaises(updater.UpdateError):
-                updater.install(rel, "")
-        self.assertIsNone(updater.installed_overlay())
+class BootstrapTest(unittest.TestCase):
+    def test_the_installed_app_is_started_isolated(self):
+        self.assertEqual(bootstrap.command(bootstrap.CODE_DIR)[1], "-I")
+        self.assertNotIn("-I", bootstrap.command("/home/x/src"))
 
-    def test_tampered_bundle_rejected(self):
-        rel, blobs = self._release()
-        tar_url = rel.assets["cachy-security-scanner-9.9.9.tar.gz"]
-        blobs[tar_url] = blobs[tar_url] + b"x"
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            with self.assertRaises(updater.UpdateError):
-                updater.install(rel, self.pub)
+    def test_isolation_ignores_planted_modules(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "cachy_sec").mkdir()
+            Path(d, "cachy_sec", "__init__.py").write_text("raise SystemExit('planted')")
+            real = str(Path(__file__).parent.parent / "src")
+            code = "import sys; sys.path.insert(0, sys.argv[1]); import cachy_sec; print(cachy_sec.__file__)"
+            p = subprocess.run([sys.executable, "-I", "-c", code, real], cwd=d, env=dict(os.environ, PYTHONPATH=d),
+                               capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(p.stdout.startswith(real), p.stdout)
 
-    def test_wrong_signer_rejected(self):
-        import subprocess
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(Path(self.tmp.name) / "o")], check=True)
-        other = (Path(self.tmp.name) / "o.pub").read_text().strip()
-        rel, blobs = self._release()
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            with self.assertRaises(updater.UpdateError):
-                updater.install(rel, other)
+    def test_restart_request_and_early_crash(self):
+        def run_with(*codes):
+            results = iter(mock.Mock(returncode=c) for c in codes)
+            with mock.patch.object(bootstrap.subprocess, "run", side_effect=lambda *a, **k: next(results)) as run, \
+                 mock.patch.object(bootstrap, "_report_crash") as crash:
+                return bootstrap.main(), run, crash
 
-    def test_path_traversal_rejected(self):
-        rel, blobs = self._release(files={"cachy_sec/__init__.py": '__version__ = "9.9.9"\n', "../evil": "x"})
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            with self.assertRaises(updater.UpdateError):
-                updater.install(rel, self.pub)
-        self.assertFalse((Path(self.tmp.name) / "cachy-security-scanner" / "evil").exists())
-
-    def test_tag_version_mismatch_rejected(self):
-        rel, blobs = self._release(files={"cachy_sec/__init__.py": '__version__ = "1.0.0"\n'})
-        with mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]):
-            with self.assertRaises(updater.UpdateError):
-                updater.install(rel, self.pub)
+        code, run, crash = run_with(75, 0)
+        self.assertEqual((code, run.call_count, crash.called), (0, 2, False))
+        self.assertEqual(run.call_args.kwargs["env"]["CACHY_SEC_SUPERVISED"], "2")
+        self.assertTrue(run_with(1)[2].called)
+        for quiet in (0, 3, -15):  # normal end, no tray, ended by a signal (logout)
+            self.assertFalse(run_with(quiet)[2].called, quiet)
 
 
 class StatusIconTests(unittest.TestCase):
@@ -2029,17 +2075,20 @@ class BinaryBackgroundTests(unittest.TestCase):
             run.assert_not_called()
 
 
-class UpdateCheckOnlyTests(unittest.TestCase):
-    def test_check_available_does_not_install(self):
+class UpdateCheckTest(unittest.TestCase):
+    def test_check_reports_available_current_and_errors(self):
         from cachy_sec import updater
         rel = updater.Release("99.0.0", {})
-        with mock.patch.object(updater, "latest_release", return_value=rel), mock.patch.object(updater, "install") as inst:
-            self.assertEqual(updater.check_available(), ("available", "99.0.0"))
-            inst.assert_not_called()
-        with mock.patch.object(updater, "latest_release", return_value=None):
-            self.assertEqual(updater.check_available()[0], "current")
-        with mock.patch.object(updater, "latest_release", side_effect=updater.UpdateError("offline")):
-            self.assertEqual(updater.check_available(), ("error", "offline"))
+        with mock.patch.object(updater, "mode", return_value="package"):
+            with mock.patch.object(updater, "latest_release", return_value=rel):
+                self.assertEqual(updater.check_available(), ("available", "99.0.0"))
+            with mock.patch.object(updater, "latest_release", return_value=None):
+                self.assertEqual(updater.check_available()[0], "current")
+            with mock.patch.object(updater, "latest_release", side_effect=updater.UpdateError("offline")):
+                self.assertEqual(updater.check_available(), ("error", "offline"))
+        with mock.patch.object(updater, "latest_release") as latest:
+            self.assertEqual(updater.check_available()[0], "current")  # source checkout
+            latest.assert_not_called()
 
 
 class DocsUrlTests(unittest.TestCase):

@@ -51,6 +51,9 @@ class InstallUpdateTest(unittest.TestCase):
             p = mock.patch.object(iu, name, value)
             p.start()
             self.addCleanup(p.stop)
+        quiet = mock.patch("builtins.print")
+        quiet.start()
+        self.addCleanup(quiet.stop)
         for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):  # install() replaces the handlers
             self.addCleanup(signal.signal, number, signal.getsignal(number))
 

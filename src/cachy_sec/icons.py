@@ -5,6 +5,7 @@ from pathlib import Path
 
 DIR = Path(__file__).parent / "icons"
 APP, GOOD, BAD = "cachy-security-scanner", "status-good", "status-bad"
+UPDATE = "update-available"
 WARNING, ERROR, SKIPPED, UNKNOWN = "status-warning", "status-error", "status-skipped", "status-unknown"
 
 # History status -> icon. Shields are results of a scanner (clean/warning/critical); everything else

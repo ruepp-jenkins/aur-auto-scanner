@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import scanopts
 from ..settings import Settings
+from ..terminal import TERMINALS, find_terminal  # noqa: F401 - TERMINALS is part of this module's interface
 from .base import run
 
 BACKGROUND_TIMEOUT = 6 * 3600
@@ -52,20 +53,6 @@ esac
 echo
 read -r -p "Press Enter to close this window..." _
 '''
-
-# (binary, arguments placed before the command to run)
-TERMINALS: list[tuple[str, list[str]]] = [
-    ("xdg-terminal-exec", []),
-    ("konsole", ["-e"]),
-    ("gnome-terminal", ["--"]),
-    ("xfce4-terminal", ["-x"]),
-    ("kitty", []),
-    ("alacritty", ["-e"]),
-    ("foot", []),
-    ("wezterm", ["start", "--"]),
-    ("xterm", ["-e"]),
-]
-
 
 _INFECTED = re.compile(r"^Infected files:\s*(\d+)\s*$", re.M)
 _ERRORS = re.compile(r"^Total errors:\s*(\d+)\s*$", re.M)
@@ -258,14 +245,6 @@ def run_background(paths: list[str], low_priority: bool = True, trigger: str = "
 
 def available() -> bool:
     return shutil.which("clamdscan") is not None
-
-
-def find_terminal() -> tuple[str, list[str]] | None:
-    for name, args in TERMINALS:
-        path = shutil.which(name)
-        if path:
-            return path, args
-    return None
 
 
 def build_command(paths: list[str], log_path: str = "/dev/null", options: list[str] | None = None) -> list[str] | None:

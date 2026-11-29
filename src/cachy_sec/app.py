@@ -11,12 +11,13 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 import time
 
-from . import (about, autostart, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, reset,
-               scheduler, singleton, updater)
+from . import (about, autostart, bridge, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, reset,
+               scheduler, singleton, terminal, updater)
 from .scanners import clamd
 from .scanners.base import ERROR, USABLE, ScanResult
 from .settings import Settings, config_path
 from .about_dialog import AboutDialog
+from .bootstrap import NO_TRAY_EXIT_CODE
 from .findings_dialog import FindingsDialog
 from .helper_dialog import HelperDialog
 from .history_dialog import HistoryDialog
@@ -28,6 +29,9 @@ TRIGGER = Path("/var/lib/cachy-security-scanner/trigger")  # touched by the pacm
 RESTART_POLL_MS = 5_000
 LISTS_POLL_MS = 10 * 60_000  # how often the age of the community lists is checked
 DEFERRED_POLL_MS = 60_000  # how often a scan that waits for the end of a game looks whether it may run
+INSTALL_POLL_MS = 5_000  # after an installation was started: has pacman replaced the package?
+INSTALL_WATCH_S = 30 * 60
+INSTALLED_POLL_MS = 10 * 60_000  # and now and then, for an installation the app did not start
 
 
 class _Job(QRunnable):
@@ -53,12 +57,28 @@ class _Done(QObject):
 
 
 class _UpdateJob(QRunnable):
-    def __init__(self, sig, check_only: bool = False) -> None:
+    def __init__(self, sig) -> None:
         super().__init__()
-        self.sig, self.check_only = sig, check_only
+        self.sig = sig
 
     def run(self) -> None:
-        self.sig.emit(*(updater.check_available() if self.check_only else updater.check_and_install()))
+        self.sig.emit(*updater.check_available())
+
+
+class _DownloadSignal(QObject):
+    done = Signal(object, str)  # (version, package, signature) or None, and why not
+
+
+class _DownloadJob(QRunnable):
+    def __init__(self, sig) -> None:
+        super().__init__()
+        self.sig = sig
+
+    def run(self) -> None:
+        try:
+            self.sig.done.emit(updater.download(), "")
+        except Exception as e:  # noqa: BLE001 - every failure is shown to the user
+            self.sig.done.emit(None, str(e))
 
 
 class _ClickSignal(QObject):
@@ -121,6 +141,13 @@ class Tray(QObject):
         self.rescan_pending = False
         self._unsaved = False  # True while the last settings save failed
         self.pending_version, self._restart_waited, self._restart_hinted = "", 0, False
+        self.relaunch_requested = False  # main() starts the new launcher after the event loop has ended
+        self.update_version = ""  # newer release that is offered
+        self.update_tray: QSystemTrayIcon | None = None  # second icon while one is offered
+        self.update_box = None  # the open "install now?" question
+        self._installing = False  # the package is being downloaded
+        self._watch_until = 0.0
+        self._installed_at_start = updater.installed_package_version() if updater.mode() != "source" else None
         self.reset_requested = False  # "Reset everything": main() deletes after the event loop has ended
         self.last_report: engine.Report | None = None
         self.pool = QThreadPool.globalInstance()
@@ -171,6 +198,8 @@ class Tray(QObject):
         self.act_update = entry("Check for app updates", lambda: self.check_update(manual=True), "view-refresh")
         self.act_restart = entry("Restart to apply update", self._restart, "system-reboot")
         self.act_restart.setVisible(False)
+        self.act_install = entry("Install update…", self.ask_install, "system-software-update")
+        self.act_install.setVisible(False)
         entry("Settings…", self.open_settings, "configure")
         entry("Report a problem…", self.open_report, "tools-report-bug")
         entry("Help", self.open_help, "help-contents")
@@ -198,7 +227,14 @@ class Tray(QObject):
         self.upd_timer = QTimer(self)
         self.upd_timer.timeout.connect(lambda: self.check_update(manual=False))
         self.upd_timer.start(24 * 3600 * 1000)
-        QTimer.singleShot(30_000, lambda: self.check_update(manual=False))
+        QTimer.singleShot(5_000 if updater.mode() == "bridge" else 30_000, lambda: self.check_update(manual=False))
+        self.download_sig = _DownloadSignal()
+        self.download_sig.done.connect(self._downloaded)
+        self.install_watch = QTimer(self)
+        self.install_watch.timeout.connect(self._watch_installation)
+        self.installed_timer = QTimer(self)
+        self.installed_timer.timeout.connect(self._check_installed)
+        self.installed_timer.start(INSTALLED_POLL_MS)
         self.helper_sig = _HelperSignal()
         self.helper_sig.result.connect(self._helpers_checked)
         self.helper_dlg = None
@@ -360,51 +396,139 @@ class Tray(QObject):
                 self.watcher.addPath(str(p))
 
     def check_update(self, manual: bool) -> None:
-        if not (manual or self.settings.auto_update):
+        # in bridge mode nothing can be updated any more without the new package: always look
+        if not (manual or self.settings.auto_update or updater.mode() == "bridge"):
             return
         if self._update_running:
             return
         self._update_running = True
         self.upd_manual = manual
-        # With automatic updates off, a manual check only looks and asks before installing anything.
-        self.pool.start(_UpdateJob(self.upd_sig, check_only=not self.settings.auto_update))
-
-    def _offer_update(self, version: str) -> None:
-        box = QMessageBox(QMessageBox.Question, "Update available",
-                          f"Version {version} is available (installed: {updater.effective_version()}).\n\nInstall it now?",
-                          QMessageBox.Yes | QMessageBox.No)
-        box.setWindowIcon(QIcon(icons.path(icons.APP)))
-        box.setAttribute(Qt.WA_DeleteOnClose)
-        box.setDefaultButton(QMessageBox.Yes)
-        self._track_dialog(box)
-
-        def answered(result: int) -> None:
-            if result == QMessageBox.Yes.value:
-                if self._update_running:
-                    return
-                self._update_running = True
-                self.upd_manual = True
-                self.pool.start(_UpdateJob(self.upd_sig))
-
-        box.finished.connect(answered)
-        box.show()
+        self.pool.start(_UpdateJob(self.upd_sig))
 
     def _update_done(self, state: str, msg: str) -> None:
         self._update_running = False
+        if self.pending_version:
+            return  # already installed, waiting for the restart
         if state == "available":
             self._offer_update(msg)
-        elif state == "installed":
-            self.act_restart.setText(f"Restart to apply update {msg}")
-            self.act_restart.setVisible(True)
-            if updater.supervised():
-                notify.notify("Security scanner updated", f"Version {msg} was installed and is applied automatically as soon as nothing is running.", kind="good")
-                self.pending_version, self._restart_waited, self._restart_hinted = msg, 0, False
-                self.restart_timer.start(RESTART_POLL_MS)
-            else:  # started directly (e.g. from source): no supervisor that could relaunch us
-                notify.notify("Security scanner updated", f"Version {msg} was installed. Restart the app to use it.", kind="good")
-        elif self.upd_manual:
-            notify.notify("Update check", msg if state == "current" else f"Update failed: {msg}",
+            if self.upd_manual:
+                self.ask_install()
+            return
+        if state == "current":
+            self._withdraw_update()
+        if self.upd_manual:
+            notify.notify("Update check", msg if state == "current" else f"Update check failed: {msg}",
                           kind="good" if state == "current" else "bad")
+
+    def _offer_update(self, version: str) -> None:
+        """Menu entry, second tray icon and one notification per version."""
+        known = version == self.update_version
+        self.update_version = version
+        label = "Install the new package" if updater.mode() == "bridge" else "Install update"
+        self.act_install.setText(f"{label} {version}…")
+        self.act_install.setVisible(True)
+        if self.update_tray is None:
+            self.update_tray = QSystemTrayIcon(QIcon(icons.path(icons.UPDATE)), self)
+            menu = QMenu()
+            menu.addAction("Install…").triggered.connect(lambda _checked=False: self.ask_install())
+            self.update_tray.setContextMenu(menu)
+            self.update_menu = menu  # the tray icon does not own its menu
+            self.update_tray.activated.connect(
+                lambda reason: self.ask_install() if reason == QSystemTrayIcon.Trigger else None)
+        self.update_tray.setToolTip(f"CachyOS Security Scanner – version {version} is available")
+        self.update_tray.show()
+        if known:
+            return
+        if updater.mode() == "bridge":
+            notify.notify("New package needed", f"Install version {version} with the second tray icon. Until then "
+                          "there are no further updates.", kind="info")
+        else:
+            notify.notify("Update available", f"Version {version} can be installed with the second tray icon or the "
+                          "tray menu.", kind="info")
+
+    def _withdraw_update(self) -> None:
+        self.update_version = ""
+        self.act_install.setVisible(False)
+        if self.update_tray is not None:
+            self.update_tray.hide()
+
+    def ask_install(self) -> None:
+        if not self.update_version or self._installing:
+            return
+        if self.update_box is not None:
+            self._focus(self.update_box)
+            return
+        text = f"Version {self.update_version} is available (installed: {updater.current_version()})."
+        if updater.mode() == "bridge":
+            text += "\n\n" + bridge.EXPLANATION
+        box = QMessageBox(QMessageBox.Question, "Install update?",
+                          text + "\n\nInstall it now? A terminal opens and asks for your password.",
+                          QMessageBox.Yes | QMessageBox.No)
+        box.setWindowIcon(QIcon(icons.path(icons.APP)))
+        box.setInformativeText(f"Or do it yourself in a terminal:\n{updater.manual_command()}")
+        box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        box.setDefaultButton(QMessageBox.Yes)  # the password prompt is the real confirmation
+
+        def answered(result: int) -> None:
+            self.update_box = None
+            box.deleteLater()
+            if result == QMessageBox.Yes.value:
+                self._install_update()
+
+        box.finished.connect(answered)
+        self.update_box = box
+        self._track_dialog(box)
+        box.show()
+
+    def _install_update(self) -> None:
+        if self._installing:
+            return
+        self._installing = True
+        notify.notify("Update", "Downloading and checking the package…", kind="info")
+        self.pool.start(_DownloadJob(self.download_sig))
+
+    def _downloaded(self, result, error: str) -> None:
+        self._installing = False
+        if result is None:
+            notify.notify("Update failed", error, kind="bad")
+            return
+        _version, package, signature = result
+        command = updater.install_command(package, signature)
+        if not terminal.run_update(command):
+            self._show_manual_command()
+            return
+        self._watch_until = time.monotonic() + INSTALL_WATCH_S
+        self.install_watch.start(INSTALL_POLL_MS)
+
+    def _show_manual_command(self) -> None:
+        box = QMessageBox(QMessageBox.Information, "No terminal found",
+                          f"Run this in a terminal to install the update:\n\n{updater.manual_command()}")
+        box.setWindowIcon(QIcon(icons.path(icons.APP)))
+        box.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        self._track_dialog(box)
+        box.show()
+
+    def _watch_installation(self) -> None:
+        if time.monotonic() > self._watch_until:
+            self.install_watch.stop()
+        self._check_installed()
+
+    def _check_installed(self) -> None:
+        """Did pacman replace the package (by this app or by hand)? Then restart into it once nothing runs."""
+        if self.pending_version:
+            return
+        version = updater.installed_changed(self._installed_at_start)
+        if not version:
+            return
+        self.install_watch.stop()
+        self._withdraw_update()
+        self.pending_version, self._restart_waited, self._restart_hinted = version, 0, False
+        self.act_restart.setText(f"Restart to apply update {version}")
+        self.act_restart.setVisible(True)
+        notify.notify("Security scanner updated", f"Version {version} was installed and is applied automatically as "
+                      "soon as nothing is running.", kind="good")
+        self.restart_timer.start(RESTART_POLL_MS)
 
     def _track_dialog(self, dlg) -> None:
         """Remember an open window (it delays an automatic restart) and forget it when it is gone."""
@@ -441,8 +565,9 @@ class Tray(QObject):
     def _restart(self) -> None:
         if updater.supervised():
             QApplication.exit(updater.RESTART_EXIT_CODE)
-        else:
-            notify.notify("Restart needed", "Please start the app again to use the new version.", kind="info")
+        else:  # e.g. the supervisor of the old package: start the new launcher ourselves
+            self.relaunch_requested = True
+            QApplication.exit(0)
 
     def _tray_activated(self, reason) -> None:
         if reason == QSystemTrayIcon.Trigger:  # plain left click
@@ -454,6 +579,7 @@ class Tray(QObject):
         self.act_clam.setText("Scan binaries with ClamAV (clamd)" if ok else "Scan binaries with ClamAV (clamdscan not installed)")
 
     def _pkg_changed(self, _path: str) -> None:
+        QTimer.singleShot(INSTALL_POLL_MS, self._check_installed)  # the transaction may have updated this app
         if scheduler.anything_after_pkg_change(self.settings):
             self.debounce.start(scheduler.pkg_delay_ms(self.settings))  # coalesce multi-step upgrades
         if TRIGGER.exists() and str(TRIGGER) not in self.watcher.files():
@@ -794,15 +920,16 @@ class Tray(QObject):
         """A running job would write its files again after they were deleted."""
         if self.busy or self.binary_busy:
             return "A scan is running."
-        if self._update_running:
+        if self._update_running or self._installing or self.install_watch.isActive():
             return "An app update is being checked or installed."
         return None
 
     def _quit_for_reset(self) -> None:
         self.reset_requested = True
         for timer in (self.timer, self.debounce, self.restart_timer, self.upd_timer, self.bin_timer,
-                      self.lists_timer, self.deferred_timer):
+                      self.lists_timer, self.deferred_timer, self.install_watch, self.installed_timer):
             timer.stop()
+        self._withdraw_update()
         self.watcher.blockSignals(True)
         self.tray.hide()
         QApplication.exit(0)  # not quit(): that would first close windows, whose handlers may write files
@@ -839,11 +966,16 @@ def main() -> int:
         app.processEvents()
     else:
         print("No system tray available", file=sys.stderr)
-        return 1
+        return NO_TRAY_EXIT_CODE
+    updater.cleanup_leftover()  # after the lock: no other instance can be running from there
     tray = Tray(app)  # keep the reference
     code = app.exec()
     if tray.reset_requested:
         _finish_reset(tray)
+    if tray.relaunch_requested:
+        singleton.release()
+        if not updater.relaunch():
+            notify.notify("Restart needed", "Please start the app again to use the new version.", kind="info")
     return code
 
 

@@ -40,3 +40,11 @@ def acquire(path: Path | None = None) -> IO | None:
     if path is None:
         _held = f
     return f
+
+
+def release() -> None:
+    """Before a new instance is started while this one is still ending."""
+    global _held
+    if _held is not None:
+        _held.close()
+        _held = None

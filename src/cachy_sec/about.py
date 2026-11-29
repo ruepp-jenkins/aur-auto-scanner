@@ -38,9 +38,8 @@ UPSTREAM = [("aur-malware-check", "https://github.com/lenucksi/aur-malware-check
 
 def app_version() -> str:
     text = "development build (from source)" if __version__ == "0.0.0" else __version__
-    installed = updater.effective_version()
-    if installed != __version__:
-        text += f" – version {installed} is installed, restart to use it"
+    if updater.mode() == "bridge":
+        text += f" – the installed package is still {updater.current_version()}"
     return text
 
 
@@ -71,9 +70,8 @@ def commit() -> str:
 
 
 def installation() -> str:
-    if updater.updates_dir().resolve() in package_dir().parents:
-        return "downloaded app update"
-    return "source checkout" if __version__ == "0.0.0" else "installed package"
+    return {"package": "installed package", "bridge": "old package with a downloaded update: install the new package",
+            "source": "source checkout"}[updater.mode()]
 
 
 def _program() -> list[tuple[str, str]]:

@@ -2,7 +2,7 @@
 
 Only the app's own folders and files: nothing of the package installation, of the AUR helpers or of the scanners'
 own data elsewhere. It runs after the event loop has ended (app.main), so that nothing writes the files again and no
-code is removed from under a running window (a downloaded update lives in one of these folders).
+code is removed from under a running window (in bridge mode the running code lives in one of these folders).
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ APP_DIR = "cachy-security-scanner"
 
 
 def folders() -> list[Path]:
-    """Settings, data (history, scanners, updates) and cache (lists, fetched packages)."""
+    """Settings, data (history, scanners) and cache (lists, fetched packages, update downloads)."""
     return [settings.config_path().parent, history.history_dir().parent, signedlist._dir()]
 
 

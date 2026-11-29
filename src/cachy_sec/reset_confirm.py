@@ -22,8 +22,8 @@ def text() -> str:
     config, data, cache = (_short(p) for p in reset.folders())
     return ("<p><b>Everything this app keeps is deleted</b> and cannot be brought back:</p><ul>"
             f"<li>settings and accepted findings (<code>{config}</code>)</li>"
-            f"<li>scan history, downloaded scanners and app updates (<code>{data}</code>)</li>"
-            f"<li>community lists and downloaded AUR packages (<code>{cache}</code>)</li>"
+            f"<li>scan history and downloaded scanners (<code>{data}</code>)</li>"
+            f"<li>community lists, downloaded AUR packages and updates (<code>{cache}</code>)</li>"
             f"<li>your autostart entry (<code>{_short(autostart.user_file())}</code>)</li></ul>"
             "<p>The installed package, your other programs and their files are not touched.</p>"
             "<p><b>The app then closes. Start it again yourself</b> from the application menu: it begins like a new "

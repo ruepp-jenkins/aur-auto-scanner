@@ -175,8 +175,8 @@ class TourDialog(QDialog):
         lay.addWidget(_text(
             "<p>It runs the scanners on a schedule and <b>notifies you</b> when they find something.</p>"
             "<p>It <b>does not change your system</b> on its own. A package is only removed when you click the button "
-            "and confirm. The app keeps its own files (scanners, history, settings) in your home folder and updates "
-            "itself.</p>"))
+            "and confirm. The app keeps its own files (scanners, history, settings) in your home folder. New versions of the app "
+            "are announced; installing one is your decision and asks for your password.</p>"))
         lay.addWidget(_text(
             "<h3>The one exception: our own list</h3>"
             "<p>The app compares your installed packages itself with a <b>blocklist maintained in this project's "
