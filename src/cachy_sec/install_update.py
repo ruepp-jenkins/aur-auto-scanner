@@ -6,7 +6,9 @@
 Everything is checked on a copy that only root can change, and exactly that copy is installed, so nothing can be
 swapped between the check and the installation. Refused: a file that is not signed with the release key for packages,
 another package, a version that is not newer than the installed one. pacman then asks for its usual confirmation.
-The project's new name (SUCCESSOR) is accepted too: it replaces this package, and pacman asks before removing it.
+The project's new name (SUCCESSOR) is accepted too: it replaces this package. For that one step pacman asks nothing
+(its question did not reach the user on some systems, and "no" is its default): starting it and typing the password is
+the confirmation, and the update terminal says so beforehand.
 
 Standard library only and no imports from the app: the file is also run on its own (`python -I -c <this source>`)
 while an older package without it is still installed. No settings of this script come from the environment or the arguments.
@@ -26,6 +28,8 @@ NAMESPACE = "cachy-security-scanner-package"  # a signature of the lists or of o
 PKGNAME = "cachy-security-scanner"
 # What the app is called from 0.3.0 on, signed in a namespace of its own: a signature stands for one package name.
 SUCCESSOR, SUCCESSOR_NAMESPACE = "aur-auto-scanner", "aur-auto-scanner-package"
+# pacman answers the question "Remove the conflicting package?" (bit 4) with yes instead of waiting for it
+ASK_REPLACE = ("--ask", "4")
 # The newest version line (major, minor) this version may update to; releases of later lines are ignored. To move on,
 # the last release of a line raises it: see "Version lines" in docs/maintainers.md before changing it.
 MAX_LINE = (0, 3)
@@ -103,13 +107,13 @@ def check(package: str, expected: str) -> str:
     return version
 
 
-def _pacman(package: str) -> int:
+def _pacman(package: str, replaces: bool = False) -> int:
     # While pacman runs, a closed terminal or Ctrl+C must not make this script kill it in the middle of a
     # transaction; pacman reacts to these signals itself. (A Python handler, unlike SIG_IGN, is not inherited.)
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: None)
     env = dict(ENV, **{name: os.environ[name] for name in PACMAN_KEEPS if name in os.environ})
-    return subprocess.run([PACMAN, "-U", "--", package], env=env, cwd="/").returncode
+    return subprocess.run([PACMAN, "-U", *(ASK_REPLACE if replaces else ()), "--", package], env=env, cwd="/").returncode
 
 
 def install(package: str, signature: str) -> int:
@@ -124,11 +128,13 @@ def install(package: str, signature: str) -> int:
         name = verify(copy, sig_copy, os.path.join(work, "signers"))
         version = check(copy, name)
         print(f"Signature valid. Installing {name} {version} with this command:")
-        print(f"  {PACMAN} -U -- {copy}   (a copy only root can change)", flush=True)
-        if name == SUCCESSOR:
-            print(f"{PKGNAME} is now called {SUCCESSOR}. pacman asks whether to remove {PKGNAME}: answer y.",
+        replaces = name == SUCCESSOR
+        options = " ".join(ASK_REPLACE) + " " if replaces else ""
+        print(f"  {PACMAN} -U {options}-- {copy}   (a copy only root can change)", flush=True)
+        if replaces:
+            print(f"{PKGNAME} is now called {SUCCESSOR}: {PKGNAME} is removed and replaced without a further question.",
                   flush=True)
-        return _pacman(copy)
+        return _pacman(copy, replaces)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

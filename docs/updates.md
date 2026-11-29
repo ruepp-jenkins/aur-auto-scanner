@@ -71,10 +71,10 @@ next check offers 0.3. So an update never skips the step that prepares it, howev
 
 ## ✏️ The new name from 0.3.0
 
-From 0.3.0 on the project is called **AUR Auto Scanner** (package `aur-auto-scanner`). The update to it works like any
-other, with one difference: pacman asks **`Remove cachy-security-scanner? [y/N]`**, because the new package replaces
-the old one. Answer **y**; with the default *No* nothing is installed. The terminal says this before you type your
-password. You first need the last 0.2 version, which knows the new name.
+The project is now called **AUR Auto Scanner** (package `aur-auto-scanner`). The update to it removes
+`cachy-security-scanner` and installs the new package **without a further question** from pacman: clicking the update
+and typing your password confirms it, and the terminal says so before. To cancel, close the terminal instead of typing
+the password.
 
 ## 🧪 Pre-releases
 

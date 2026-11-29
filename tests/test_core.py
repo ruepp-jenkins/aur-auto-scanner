@@ -1893,7 +1893,7 @@ class UpdaterTest(unittest.TestCase):
         code, out, calls = self._run_update_cli(updater.Release("1.1.0", urls, updater.SUCCESSOR_ASSET), blobs)
         self.assertEqual(code, 0, out)
         command, seen = calls[0]
-        self.assertIn("Answer y", seen)
+        self.assertIn("there is no further question", seen)
         self.assertTrue(command[-2].endswith("/aur-auto-scanner.pkg.tar.zst"), command)
 
     def test_the_replacement_by_the_new_package_is_noticed(self):

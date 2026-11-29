@@ -14,8 +14,9 @@ LINE = "-" * 60
 CANCELLED = 130
 RENAMED = f"""
  With this version the app is called AUR Auto Scanner (package {install_update.SUCCESSOR}).
- It replaces {install_update.PKGNAME}: pacman asks
- "Remove {install_update.PKGNAME}? [y/N]". Answer y, or nothing is installed.
+ It replaces {install_update.PKGNAME}, which is removed.
+ Typing your password confirms that; there is no further question.
+ To cancel, close this window instead.
 """
 
 
@@ -60,7 +61,7 @@ def update(prereleases: bool = False) -> int:
     print(f"   {shown_command(command)}")
     print(f"""{LINE}
  Next: your password for sudo. The package is then checked once
- more as root, and pacman asks before it installs anything.
+ more as root, {"and installed (see above)." if release.package == updater.SUCCESSOR_ASSET else "and pacman asks before it installs anything."}
  To cancel, press Ctrl+C or close this window.
 {LINE}
 """, flush=True)

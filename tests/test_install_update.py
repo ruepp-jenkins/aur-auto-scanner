@@ -17,7 +17,7 @@ FAKE_PACMAN = """#!/bin/sh
 case "$1" in
   -Qp) cat "$FAKE_DIR/package-info" ;;
   -Q)  cat "$FAKE_DIR/installed" ;;
-  -U)  cp "$3" "$FAKE_DIR/installed-file"; echo "$3" > "$FAKE_DIR/installed-path" ;;
+  -U)  echo "$*" > "$FAKE_DIR/pacman-call"; for last; do :; done; cp "$last" "$FAKE_DIR/installed-file"; echo "$last" > "$FAKE_DIR/installed-path" ;;
 esac
 """
 FAKE_VERCMP = """#!/bin/sh
@@ -85,6 +85,10 @@ class InstallUpdateTest(unittest.TestCase):
         self.assertTrue(installed_from.endswith(".pkg.tar.zst"))
         self.assertEqual(list(self.work.iterdir()), [])
 
+    def test_a_normal_update_still_lets_pacman_ask(self):
+        iu.install(str(self.pkg), str(self.sig))
+        self.assertTrue((self.t / "pacman-call").read_text().startswith("-U -- "))
+
     def test_what_was_checked_is_what_gets_installed(self):
         real_check = iu.check
 
@@ -122,6 +126,8 @@ class InstallUpdateTest(unittest.TestCase):
         self._refused("not the package cachy-security-scanner")  # signed as the old package
         new = self._sign(self.pkg, self.key, "aur-auto-scanner-package")
         self.assertEqual(iu.install(str(self.pkg), str(new)), 0)
+        # the replacement must not depend on an answer: it did not arrive on some systems and the default is "no"
+        self.assertTrue((self.t / "pacman-call").read_text().startswith("-U --ask 4 -- "))
         (self.t / "installed-file").unlink()
         self._info("cachy-security-scanner 0.3.0-1", "cachy-security-scanner 0.2.4-1")
         self._refused("not the package aur-auto-scanner", sig=new)
