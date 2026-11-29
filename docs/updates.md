@@ -29,8 +29,9 @@ Click the icon or the entry, answer **Yes**, and:
 
 1. The app downloads the package and its signature to `~/.cache/cachy-security-scanner/update/` and checks them.
 2. A terminal opens. It first says what it is: the app's update, the installed and the new version, and that the
-   signature of the download is valid. Then it runs `sudo /usr/lib/cachy-security-scanner/install-update …`: type your
-   password (or close the window to cancel).
+   signature of the download is valid. It shows the command and then runs it,
+   `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>`: type your password (or close the window
+   to cancel). After its check the script also prints the `pacman -U` call before making it.
 3. The script checks again and pacman asks for its usual confirmation. New dependencies are installed with it.
 4. The app notices the new version and **restarts itself** as soon as no scan runs and none of its windows is open.
    Meanwhile the tray entry **Restart to apply update** says why it waits; clicking it restarts at once.

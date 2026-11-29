@@ -1975,15 +1975,21 @@ class UpdaterTest(unittest.TestCase):
         with mock.patch.object(terminal, "find_terminal", return_value=("/usr/bin/konsole", ["-e"])):
             argv = terminal.update_command(cmd, "0.2.0", "0.2.1")
         self.assertEqual(argv[:4], ["/usr/bin/konsole", "-e", "bash", "-c"])
-        self.assertEqual(argv[-len(cmd) - 2:-len(cmd)], ["0.2.0", "0.2.1"])
+        self.assertEqual(argv[-len(cmd) - 3:-len(cmd) - 1], ["0.2.0", "0.2.1"])
+        shown_bridge = argv[-len(cmd) - 1]
+        self.assertEqual(shown_bridge, '/usr/bin/sudo /usr/bin/python -I -c "<text of install_update.py>" /tmp/p /tmp/s')
+        self.assertEqual(terminal.shown_command(["/usr/bin/sudo", "/usr/lib/x/install-update", "/tmp/a b", "/tmp/s"]),
+                         "/usr/bin/sudo /usr/lib/x/install-update '/tmp/a b' /tmp/s")
         self.assertEqual(argv[-len(cmd):], cmd)  # passed as arguments, never part of the script
         # the header comes before the command (which asks for the password), and the command keeps its arguments
-        shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "0.2.0", "0.2.1", "printf", "[%s]\\n", "a b"],
+        shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "0.2.0", "0.2.1", "THE 'command' %s",
+                                "printf", "[%s]\\n", "a b"],
                                input="\n", capture_output=True, text=True, check=True).stdout
         for part in ("CachyOS Security Scanner - update", "Installed version : 0.2.0", "New version       : 0.2.1",
                      "Signature         : valid", "Done."):
             self.assertIn(part, shown)
         self.assertLess(shown.index("Signature"), shown.index("[a b]"))
+        self.assertLess(shown.index("THE 'command' %s"), shown.index("[a b]"))  # printed as it is, before it runs
 
     def test_old_download_folder_is_removed_only_by_the_installed_package(self):
         folder = Path(self.tmp.name) / "cachy-security-scanner" / "updates"

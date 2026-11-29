@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 
@@ -18,9 +19,10 @@ TERMINALS: list[tuple[str, list[str]]] = [
     ("xterm", ["-e"]),
 ]
 
-# Arguments: installed version, new version, then the command to run. The header says what asks for the password.
-UPDATE_SCRIPT = r'''old=$1 new=$2
-shift 2
+# Arguments: installed version, new version, the command as shown to the user, then the command to run. The header says
+# what asks for the password, and with which command.
+UPDATE_SCRIPT = r'''old=$1 new=$2 shown=$3
+shift 3
 line='------------------------------------------------------------'
 echo "$line"
 echo " CachyOS Security Scanner - update"
@@ -34,6 +36,8 @@ echo " Next: your password for sudo. The package is then checked once"
 echo " more as root, and pacman asks before it installs anything."
 echo " To cancel, press Ctrl+C or close this window."
 echo "$line"
+echo " Command:"
+printf '   %s\n' "$shown"
 echo
 "$@"
 rc=$?
@@ -55,12 +59,22 @@ def find_terminal() -> tuple[str, list[str]] | None:
     return None
 
 
+def shown_command(command: list[str]) -> str:
+    """The command for the header, as one could type it. The program text that the migration from old versions hands
+    to `python -c` is hundreds of lines: it is named instead of printed."""
+    parts = [shlex.quote(a) for a in command]
+    for i in range(1, len(command)):
+        if command[i - 1] == "-c" and "\n" in command[i]:
+            parts[i] = '"<text of install_update.py>"'
+    return " ".join(parts)
+
+
 def update_command(command: list[str], old: str, new: str) -> list[str] | None:
     term = find_terminal()
     if term is None:
         return None
     binary, pre = term
-    return [binary, *pre, "bash", "-c", UPDATE_SCRIPT, "update", old, new, *command]
+    return [binary, *pre, "bash", "-c", UPDATE_SCRIPT, "update", old, new, shown_command(command), *command]
 
 
 def run_update(command: list[str], old: str, new: str) -> bool:

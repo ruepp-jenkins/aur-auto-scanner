@@ -116,7 +116,8 @@ def install(package: str, signature: str) -> int:
         _write(sig_copy, sig)
         verify(copy, sig_copy, os.path.join(work, "signers"))
         version = check(copy)
-        print(f"Signature valid. Installing {PKGNAME} {version} ...", flush=True)
+        print(f"Signature valid. Installing {PKGNAME} {version} with this command:")
+        print(f"  {PACMAN} -U -- {copy}   (a copy only root can change)", flush=True)
         return _pacman(copy)
     finally:
         shutil.rmtree(work, ignore_errors=True)
