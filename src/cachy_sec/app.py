@@ -15,13 +15,14 @@ from . import (about, autostart, engine, helpers, history, icons, ignores, notif
                singleton, updater)
 from .scanners import clamd
 from .scanners.base import ERROR, USABLE, ScanResult
-from .settings import Settings
+from .settings import Settings, config_path
 from .about_dialog import AboutDialog
 from .findings_dialog import FindingsDialog
 from .helper_dialog import HelperDialog
 from .history_dialog import HistoryDialog
 from .report_dialog import ReportDialog
 from .settings_dialog import SettingsDialog
+from .tour_dialog import TourDialog
 
 TRIGGER = Path("/var/lib/cachy-security-scanner/trigger")  # touched by the pacman hook
 RESTART_POLL_MS = 5_000
@@ -130,6 +131,12 @@ class Tray(QObject):
         self.settings_dlg = None
         self.report_dlg = None
         self.about_dlg = None
+        self.tour_dlg = None
+        # A new installation (nothing saved, nothing ever scanned): automatic scans wait for the welcome tour, so that
+        # only what the user chose there runs. Existing installations keep scanning while the tour is shown.
+        self._holding = (not self.settings.tour_done and not config_path().is_file() and not history.list_entries())
+        self._held_scans: set[str] = set()  # triggers that arrived meanwhile; they are caught up
+        self._held_binary: set[str] = set()
 
         app.setWindowIcon(QIcon(icons.path(icons.APP)))
         self.tray = QSystemTrayIcon(QIcon(icons.path(icons.APP)), app)
@@ -180,7 +187,10 @@ class Tray(QObject):
         self.helper_sig = _HelperSignal()
         self.helper_sig.result.connect(self._helpers_checked)
         self.helper_dlg = None
-        QTimer.singleShot(5_000, self.check_helpers)
+        if self.settings.tour_done:
+            QTimer.singleShot(5_000, self.check_helpers)
+        else:  # the AUR helper hint then follows when the tour is closed
+            QTimer.singleShot(0, self.open_tour)
         self.about_sig = _AboutSignal()
         self.about_sig.result.connect(self._about_collected)
         self.click_sig = _ClickSignal()
@@ -258,6 +268,9 @@ class Tray(QObject):
         trigger (package change, start, with a package scan) cancels it and starts a fresh one; the interval trigger
         just waits for it."""
         s = self.settings
+        if self._holding and not manual:
+            self._held_binary.add(trigger)
+            return
         if not clamd.available():
             return
         if engine.skip_reason(s, manual=manual):
@@ -420,6 +433,9 @@ class Tray(QObject):
             self.watcher.addPath(str(TRIGGER))
 
     def scan(self, manual: bool, trigger: str = "manual") -> None:
+        if self._holding and not manual:
+            self._held_scans.add(trigger)
+            return
         if self.busy:  # only the package scan itself is serialised; binary scans and updates run independently
             if manual:
                 notify.notify("Security scan", "A package scan is already running; the result will follow.")
@@ -604,19 +620,67 @@ class Tray(QObject):
     def check_helpers(self) -> None:
         """At start: hint when an AUR helper other than paru is installed (unless switched off). Detection runs in a thread."""
         self._reload_settings()
-        if not self.settings.warn_other_aur_helper or self.helper_dlg is not None:
-            return
+        if self.tour_dlg is not None or not self.settings.warn_other_aur_helper or self.helper_dlg is not None:
+            return  # while the tour is open the hint waits; closing the tour checks again
         sig = self.helper_sig.result
         threading.Thread(target=lambda: sig.emit(helpers.inspect()), daemon=True).start()
 
     def _helpers_checked(self, info: helpers.Info) -> None:
-        if not info.others or self.helper_dlg is not None or not self.settings.warn_other_aur_helper:
+        if (not info.others or self.helper_dlg is not None or self.tour_dlg is not None
+                or not self.settings.warn_other_aur_helper):
             return
         dlg = HelperDialog(info, self._helper_hint_off)
         dlg.finished.connect(lambda _: (setattr(self, "helper_dlg", None), dlg.deleteLater()))
         self.helper_dlg = dlg
         self._track_dialog(dlg)
         dlg.show()
+
+    def open_tour(self) -> None:
+        """The welcome tour; never together with the settings window (both write the same settings)."""
+        if self.tour_dlg is not None:
+            self._focus(self.tour_dlg)
+            return
+        self._reload_settings()
+        dlg = TourDialog(self.settings, scans_wait=self._holding)
+        dlg.finished.connect(lambda result: self._tour_closed(dlg, result == TourDialog.Accepted.value))
+        self.tour_dlg = dlg
+        self._track_dialog(dlg)
+        dlg.show()
+
+    def _tour_closed(self, dlg, save_choices: bool) -> None:
+        self.tour_dlg = None
+        dlg.deleteLater()
+        self._reload_settings()
+        if save_choices:
+            chosen = dlg.result_settings()
+            chosen.warn_other_aur_helper = self.settings.warn_other_aur_helper  # a hint window may have changed it
+            self.settings = chosen
+        self.settings.tour_done = True
+        self._save_settings()
+        self._apply_settings()
+        self.refresh_lists(False)
+        self._release_held()
+        if save_choices and dlg.wants_settings:
+            self.open_settings()
+            self.settings_dlg.finished.connect(lambda _: QTimer.singleShot(0, self.check_helpers))
+        else:
+            self.check_helpers()  # the AUR helper hint comes after the tour
+
+    def _release_held(self) -> None:
+        """Catch up on the automatic scans that waited for the tour, as far as the chosen settings still want them."""
+        self._holding = False
+        s = self.settings
+        for held, wanted, start in (
+                (self._held_scans, {"package change": s.scan_after_pkg_changes, "startup": s.scan_on_start,
+                                    "interval": s.scan_periodic},
+                 lambda t: self.scan(manual=False, trigger=t)),
+                (self._held_binary, {"package change": s.binary_after_pkg_changes, "startup": s.binary_on_start,
+                                     "interval": s.binary_periodic},
+                 lambda t: self.auto_binary_scan(t, periodic=t == "interval"))):
+            trigger = next((t for t, on in wanted.items() if on and t in held), None)
+            held.clear()
+            if trigger:
+                start(trigger)
 
     def _helper_hint_off(self) -> None:
         self._reload_settings()
@@ -638,19 +702,27 @@ class Tray(QObject):
         dlg.show()
 
     def open_settings(self) -> None:
-        """At most one settings window (non-modal, so the tray stays usable)."""
+        """At most one settings window (non-modal, so the tray stays usable). Not while the welcome tour is open."""
+        if self.tour_dlg is not None:
+            self._focus(self.tour_dlg)
+            return
         if self.settings_dlg is not None:
             self._focus(self.settings_dlg)
             return
         self._reload_settings()  # never show (and then re-save) a stale in-memory state
         dlg = SettingsDialog(self.settings)
         dlg.accepted.connect(lambda: self._settings_saved(dlg))  # read the values before the dialog is deleted
-        dlg.finished.connect(lambda _: (setattr(self, "settings_dlg", None), dlg.deleteLater()))
+        dlg.finished.connect(lambda _: self._settings_closed(dlg))
         self.settings_dlg = dlg  # only after the wiring worked: a half-built window must never be "the" settings window
         dlg.show()
 
-    def _settings_saved(self, dlg) -> None:
-        self.settings = dlg.result_settings()
+    def _settings_closed(self, dlg) -> None:
+        self.settings_dlg = None
+        dlg.deleteLater()
+        if dlg.wants_tour:
+            QTimer.singleShot(0, self.open_tour)
+
+    def _save_settings(self) -> None:
         try:
             self.settings.save()
             self._unsaved = False
@@ -658,6 +730,10 @@ class Tray(QObject):
             self._unsaved = True
             notify.notify("Settings could not be saved", f"{e}\nThe changes only apply until the app is restarted.",
                           kind="bad", urgent=True)
+
+    def _settings_saved(self, dlg) -> None:
+        self.settings = dlg.result_settings()
+        self._save_settings()
         self._apply_settings()
         autostart.apply(self.settings.autostart)
         self.refresh_lists(False)  # e.g. a list was just switched on: fetch it now (no-op while the cache is fresh)

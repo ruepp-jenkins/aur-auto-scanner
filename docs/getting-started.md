@@ -21,11 +21,37 @@
 **Remove it again:** `sudo pacman -Rns cachy-security-scanner`
 (your settings and history stay in your home folder, see [where data is stored](how-it-works.md#-files-the-app-writes)).
 
+## 🧭 The welcome tour
+
+At the first start a window with six short steps opens:
+
+1. **Welcome** – the independent projects that do the scanning, with links.
+2. **What this app does** – it runs scans and notifies; it does not change your system on its own. The one thing it
+   checks itself is the project's own blocklist, meant for emergencies.
+3. **Which scanners?** – `aur-malware-check`, `aur-scan`, automatic ClamAV scans. Each has a **Recommended settings…**
+   button that first lists what it changes, why, and the effects; nothing happens until you click **Apply**.
+4. **Community lists and missing packages** – blocklist, false-positive list and
+   [downloading missing packages](scanner-lifecycle.md#-packages-that-no-helper-cache-holds), each with its risk.
+5. **When to scan?** – at start, after package changes, at intervals, skipping on battery or in
+   [gaming mode](settings.md#when-to-scan).
+6. **Ready** – a summary, then **Save and close** or **Save and open settings**.
+
+Your choices are taken over **only** with one of those two buttons. **Skip tour** (or closing the window) keeps the
+current settings. Either way the tour does not appear again by itself; open it any time with **Show welcome tour** at the
+bottom of the [settings](settings.md#general). The tour and the settings are never open at the same time.
+
+On a **new installation** the automatic scans wait until you close the tour, and then run with your choices. Scans you
+start from the tray are not held back. After updating from a version without the tour it appears once, filled with your
+current settings, and scanning continues meanwhile. The [AUR helper hint](aur-helpers.md#-the-start-up-hint) comes
+after the tour.
+
 ## What happens in the first minutes
+
+The delays count from the start of the app; on a new installation nothing is scanned before the tour is closed.
 
 | When | What happens |
 |---|---|
-| right after start | the tray icon appears (blue app icon, no result yet); only **one** instance can run per login |
+| right after start | the tray icon appears (blue app icon, no result yet) and, the first time, the welcome tour; only **one** instance can run per login |
 | ~3 s | the [community lists](scanners-and-lists.md#-community-lists) are downloaded and verified |
 | ~1 min (default delay) | the **first scan** runs: the scanners are cloned/updated from GitHub into your home folder, then they scan |
 | ~30 s | an update check for the app itself runs (then daily) |

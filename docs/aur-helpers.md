@@ -23,7 +23,8 @@ Paru is the recommended choice. On CachyOS it is installed with `sudo pacman -S 
 ## 💡 The start-up hint
 
 At every start the app checks (in the background, shortly after the start) whether an AUR helper **other than paru** is
-installed. If so, a window says that paru is the supported helper and that other helpers can lead to problems such as
+installed. At the first start this happens only after the
+[welcome tour](getting-started.md#-the-welcome-tour) is closed. If so, a window says that paru is the supported helper and that other helpers can lead to problems such as
 nothing being scanned. If **yay** is installed it also tells you whether its `keepSrc` option is on.
 
 | Button | What it does |

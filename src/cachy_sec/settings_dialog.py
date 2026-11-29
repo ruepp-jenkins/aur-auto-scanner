@@ -63,6 +63,8 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("CachyOS Security Scanner – Settings")
         self.setWindowIcon(QIcon(icons.path(icons.APP)))
         self.s = copy.deepcopy(s)
+        self._original = copy.deepcopy(s)
+        self.wants_tour = False  # closed by "Show welcome tour": the tray opens it afterwards
         # The options are long: they live in a scroll area, while Save/Cancel/Help stay visible at the bottom.
         outer = QVBoxLayout(self)
         self.scroll_area = QScrollArea()
@@ -102,6 +104,12 @@ class SettingsDialog(QDialog):
 
         back = QGroupBox("AUR scanners")
         bl = QVBoxLayout(back)
+        credit = QLabel("aur-malware-check and aur-scan are <b>independent projects, not part of this app</b>: "
+                        "<a href=\"https://github.com/lenucksi/aur-malware-check\">lenucksi/aur-malware-check</a> · "
+                        "<a href=\"https://github.com/KiefStudioMA/ks-aur-scanner\">KiefStudioMA/ks-aur-scanner</a>")
+        credit.setWordWrap(True)
+        credit.setOpenExternalLinks(True)
+        bl.addWidget(credit)
         self.b_amc = self._backend(bl, "aur-malware-check (lenucksi)", s.use_aur_malware_check, AurMalwareCheck(), "amc")
         self.b_scan = self._backend(bl, "aur-scan (ks-aur-scanner) – heuristic, can produce false positives; only enable if you know what it does", s.use_aur_scan, AurScan(), "aur_scan")
         # belongs to aur-scan: indented below it and only usable while aur-scan is enabled
@@ -249,6 +257,10 @@ class SettingsDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         bb.helpRequested.connect(self.open_help)
+        self.tour_button = bb.addButton("Show welcome tour", QDialogButtonBox.ResetRole)  # left, away from Save
+        self.tour_button.setToolTip("Closes the settings and opens the welcome tour.")
+        self.tour_button.setAutoDefault(False)
+        self.tour_button.clicked.connect(lambda _=False: self.show_tour())
         outer.addWidget(bb)
         self._fit_to_screen()
 
@@ -263,6 +275,24 @@ class SettingsDialog(QDialog):
             return
         avail = screen.availableGeometry()
         self.resize(min(want_w, int(avail.width() * 0.9)), min(want_h, int(avail.height() * 0.85)))
+
+    def show_tour(self) -> None:
+        """Tour and settings are never open together (they would overwrite each other): close first, and ask what to do
+        with changes that were not saved."""
+        answer = QMessageBox.Discard
+        if self.result_settings() != self._original:
+            answer = self._ask_unsaved()
+        if answer == QMessageBox.Cancel:
+            return
+        self.wants_tour = True
+        if answer == QMessageBox.Save:
+            self.accept()
+        else:
+            self.reject()
+
+    def _ask_unsaved(self):
+        return QMessageBox.question(self, "Unsaved changes", "Save your changes before the tour opens?",
+                                    QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
 
     def open_help(self) -> None:
         """Open the settings reference of the running version (tag) in the browser."""

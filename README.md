@@ -9,6 +9,11 @@
   <a href="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/release.yml"><img src="https://github.com/ruepp-jenkins/cachyos-security-scanner/actions/workflows/release.yml/badge.svg?event=release" alt="Release build status"></a>
 </p>
 
+> **The scanners are not part of this project.** The detection work is done by independent projects:
+> [**aur-malware-check**](https://github.com/lenucksi/aur-malware-check) by lenucksi, [**ks-aur-scanner**](https://github.com/KiefStudioMA/ks-aur-scanner) (`aur-scan`) by KiefStudioMA and
+> [**ClamAV**](https://www.clamav.net/) by Cisco Talos. **Thank you** to their authors and contributors for making their
+> tools available to everyone. Details [below](#which-projects-do-the-aur-scans).
+
 Tray app for CachyOS/Arch desktops. It runs in the background, scans on a schedule, and shows a
 notification when something is found. It only provides the UI and scheduling; detection is done by
 external tools. Removal of flagged packages is optional and always needs your click. Each scanner has its own options in the settings, including validated extra arguments.
@@ -64,7 +69,8 @@ _The tray menu and the findings window show made-up example data (KDE Breeze Dar
 
 pacman pulls in the dependencies (see the `PKGBUILD`).
 
-4. Start "CachyOS Security Scanner" from the application menu.
+4. Start "CachyOS Security Scanner" from the application menu. A short
+   [welcome tour](docs/getting-started.md#-the-welcome-tour) introduces the scanners and lets you choose the basics.
 
 Later versions update themselves from GitHub Releases. Remove with `sudo pacman -Rns cachy-security-scanner`.
 

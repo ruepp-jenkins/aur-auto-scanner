@@ -23,7 +23,7 @@ except ImportError:
     HAVE_QT = False
 
 if HAVE_QT:
-    from cachy_sec import app as appmod, engine, history, ignores, notify, settings as st
+    from cachy_sec import app as appmod, engine, helpers, history, ignores, notify, settings as st
     from cachy_sec.findings_dialog import FindingsDialog
     from cachy_sec.history_dialog import HistoryDialog
     from cachy_sec.options_dialog import OptionsDialog
@@ -84,7 +84,11 @@ class GuiTest(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
         self.addCleanup(self.tmp.cleanup)
 
-    def _tray(self):
+    def _tray(self, tour: bool = False):
+        if not tour:  # most tests are about an installation whose welcome tour is long done
+            s = st.Settings.load()
+            s.tour_done = True
+            s.save()
         tray = appmod.Tray(self.qapp)
         self._trays.append(tray)
         return tray
@@ -177,6 +181,113 @@ class GuiTest(unittest.TestCase):
             tray._restart_if_idle()
             self.assertEqual(exits, [75])  # idle: restart requested
             tray.settings_dlg = None
+
+    def _open_tour(self):
+        tray = self._tray(tour=True)
+        pump(lambda: tray.tour_dlg is not None, 3)
+        return tray, tray.tour_dlg
+
+    def test_new_installation_automatic_scans_wait_for_the_tour_and_run_with_its_choices(self):
+        tray, tour = self._open_tour()
+        tray._startup_scans()
+        tray._pkg_scan_due()
+        self.assertFalse(tray.busy)
+        self.assertEqual(self.ran, [])
+        tour.use_amc.setChecked(False)
+        tour.accept()
+        pump(lambda: tray.tour_dlg is None and not tray.busy and tray.last_report is not None)
+        self.assertEqual(self.ran, ["blocklist"])  # one catch-up scan, only what was chosen
+        saved = json.loads(Path(st.config_path()).read_text())
+        self.assertTrue(saved["tour_done"])
+        self.assertFalse(saved["use_aur_malware_check"])
+        self.assertIsNone(self._tray(tour=True).tour_dlg)  # not again after a restart
+
+    def test_skipping_the_tour_keeps_the_settings(self):
+        tray, tour = self._open_tour()
+        tour.use_amc.setChecked(False)
+        tour.reject()
+        pump(lambda: tray.tour_dlg is None, 3)
+        self.assertTrue(tray.settings.use_aur_malware_check)
+        self.assertTrue(tray.settings.tour_done)
+        self.assertEqual(self.ran, [])  # nothing was held back, so nothing is caught up
+
+    def test_existing_installation_keeps_scanning_while_the_tour_is_open(self):
+        st.Settings(scan_periodic=False).save()  # saved by an earlier version: no tour yet
+        tray, tour = self._open_tour()
+        tray.scan(manual=False, trigger="package change")
+        pump(lambda: not tray.busy and tray.last_report is not None)
+        self.assertTrue(self.ran)
+
+    def test_tour_and_settings_are_never_open_together(self):
+        tray, tour = self._open_tour()
+        tray.open_settings()
+        self.assertIsNone(tray.settings_dlg)
+        tour._finish_with_settings()
+        pump(lambda: tray.settings_dlg is not None, 3)
+        self.assertIsNone(tray.tour_dlg)
+        tray.settings_dlg.show_tour()  # nothing changed: no question
+        pump(lambda: tray.tour_dlg is not None, 3)
+        self.assertIsNone(tray.settings_dlg)
+
+    def test_tour_button_asks_about_unsaved_changes(self):
+        from PySide6.QtWidgets import QMessageBox
+        tray = self._tray()
+        for answer, opens, saved in ((QMessageBox.Cancel, False, True), (QMessageBox.Discard, True, True),
+                                     (QMessageBox.Save, True, False)):
+            tray.open_settings()
+            dlg = tray.settings_dlg
+            dlg.b_amc.setChecked(False)
+            with mock.patch.object(dlg, "_ask_unsaved", return_value=answer):
+                dlg.show_tour()
+            if opens:
+                pump(lambda: tray.tour_dlg is not None, 3)
+                self.assertIsNone(tray.settings_dlg)
+                tray.tour_dlg.reject()
+                pump(lambda: tray.tour_dlg is None, 3)
+            else:
+                self.assertIs(tray.settings_dlg, dlg)
+                self.assertIsNone(tray.tour_dlg)
+                dlg.reject()
+                pump(lambda: tray.settings_dlg is None, 3)
+            self.assertEqual(tray.settings.use_aur_malware_check, saved, answer)
+
+    def test_aur_helper_hint_comes_after_the_tour(self):
+        with mock.patch.object(appmod.helpers, "inspect", return_value=helpers.Info(["pikaur"], True)) as inspect:
+            tray, tour = self._open_tour()
+            tray.check_helpers()
+            inspect.assert_not_called()
+            tour.reject()
+            pump(lambda: tray.helper_dlg is not None, 3)
+        self.assertIsNotNone(tray.helper_dlg)
+
+    def test_tour_recommendations_apply_only_when_confirmed(self):
+        from cachy_sec import tour_dialog
+        d = self._track(tour_dialog.TourDialog(st.Settings(use_aur_scan=False, use_false_positive_list=False)))
+        with mock.patch.object(d, "_confirm", return_value=False):
+            d.recommend("aur_scan")
+        self.assertFalse(d.result_settings().use_aur_scan)
+        self.assertFalse(d.fetch_missing.isEnabled())
+        with mock.patch.object(d, "_confirm", return_value=True) as confirm:
+            d.recommend("aur_scan")
+            d.recommend("amc")
+        self.assertIn("Effects", confirm.call_args.args[1])
+        s = d.result_settings()
+        self.assertTrue(s.use_aur_scan and s.use_false_positive_list and s.amc_check_ioc_files)
+        self.assertFalse(s.aur_scan_fetch_missing)  # never switched on by a recommendation
+        for which, rec in tour_dialog.RECOMMENDED.items():
+            for key, value in rec["values"].items():
+                self.assertIsInstance(value, type(getattr(st.Settings(), key)), f"{which}: {key}")
+
+    def test_tour_pages_and_buttons(self):
+        from cachy_sec import tour_dialog
+        d = self._track(tour_dialog.TourDialog(st.Settings(), scans_wait=True))
+        d.show()
+        self.assertFalse(d.close_btn.isVisible())
+        for _ in range(d.stack.count()):
+            d.next_btn.click()
+        self.assertTrue(d.close_btn.isVisible() and d.settings_btn.isVisible())
+        self.assertFalse(d.next_btn.isVisible() or d.skip_btn.isVisible())
+        self.assertIn("aur-malware-check", d.summary.text())
 
     def test_a_failing_scan_does_not_leave_the_app_busy(self):
         tray = self._tray()

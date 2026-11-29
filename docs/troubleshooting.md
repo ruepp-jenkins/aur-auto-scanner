@@ -15,6 +15,11 @@ select it and read the log below. Most problems explain themselves there.
 - Already running? Only one instance runs: starting it again shows a notification *"Already running"*. Look for the icon in the
   tray's hidden-icons area.
 
+### Nothing is scanned after the installation
+
+On a new installation the automatic scans wait for the [welcome tour](getting-started.md#-the-welcome-tour): finish or
+skip it (it may be behind other windows; tray → *Settings…* brings it to the front).
+
 ### No notifications
 
 - Install `libnotify` and make sure a notification daemon runs; test with `notify-send "test" "hello"`.

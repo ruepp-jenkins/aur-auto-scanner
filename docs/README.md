@@ -3,9 +3,13 @@
 Welcome! This is the help for the **CachyOS Security Scanner**, a small tray tool for CachyOS / Arch desktops that
 watches your system for **compromised AUR packages** and (optionally) **malware in binaries**.
 
-> **The most important thing first:** the app does **not detect anything itself**. It is the *user interface and
-> scheduler* around independent, open-source scanners. It starts them, keeps them up to date, collects their results and
-> tells you. Nothing is ever removed without your click and your confirmation.
+> **The most important thing first:** the scanners are **not part of this project**. This app is the *user interface and
+> scheduler* around independent, open-source projects: [**aur-malware-check**](https://github.com/lenucksi/aur-malware-check) by lenucksi,
+> [**ks-aur-scanner**](https://github.com/KiefStudioMA/ks-aur-scanner) (`aur-scan`) by KiefStudioMA and
+> [**ClamAV**](https://www.clamav.net/). Thank you to their authors! The app starts them, keeps the AUR scanners up to
+> date, collects the results and tells you. The only matching it does itself is against the project's own
+> [community blocklist](scanners-and-lists.md#-community-lists). Nothing is ever removed without your click and your
+> confirmation.
 
 ## ⚡ In 30 seconds
 
@@ -34,7 +38,7 @@ flowchart LR
 
 | Page | What you find there |
 |---|---|
-| 🚀 [Getting started](getting-started.md) | Install, first start, what happens in the first minutes |
+| 🚀 [Getting started](getting-started.md) | Install, the welcome tour, what happens in the first minutes |
 | 🔔 [Tray icon and notifications](tray-and-notifications.md) | The tray menu, icon colours, click behaviour, notifications |
 | 📜 [Scan history](scan-history.md) | Reading, sorting, filtering the log of all scans |
 | 🔎 [Findings window](findings-window.md) | What to do when something is found: open files, ignore, remove |

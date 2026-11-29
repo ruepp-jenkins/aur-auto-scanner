@@ -40,7 +40,7 @@ All paths follow the XDG standard; the defaults are shown.
 
 | File | Content |
 |---|---|
-| `settings.json` | all [settings](settings.md); plain JSON, editable while the app is closed |
+| `settings.json` | all [settings](settings.md); plain JSON, editable while the app is closed. Written when you save the settings or close the welcome tour |
 | `ignored_findings.json` | entries you accepted with *Ignore* (package + version + rule) |
 
 ### Data – `~/.local/share/cachy-security-scanner/`
