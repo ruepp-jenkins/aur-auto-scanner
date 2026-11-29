@@ -85,7 +85,7 @@ The app writes **nothing** outside these places, except what the external tools 
 
 | Source | Why |
 |---|---|
-| `/proc/*/comm` | detect gaming mode (names such as `gamemoded`, `gamescope`, `reaper`, `SteamLaunch`, `lutris-wrapper`); only the process *names*, nothing else |
+| `/proc/*/comm` | detect gaming mode (names such as `gamescope`, `reaper`, `SteamLaunch`, `lutris-wrapper`; if `gamemoded` is among them, `gamemoded -s` is asked whether it is in use); only the process *names*, nothing else |
 | `/sys/class/power_supply/*` | detect battery operation |
 | output of `pacman -Qm` | list of foreign (AUR) packages with versions for the blocklist and for version binding |
 | `.SRCINFO` next to a scanned PKGBUILD (AUR helper cache, e.g. `~/.cache/yay/<pkg>`, `~/.cache/paru/…`) | the version that was actually scanned |
@@ -117,6 +117,7 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | `aur-scan --no-color scan <cache folder> --format json` | package with findings `system` only counts | name them |
 | `git clone`/`fetch`/`log`/`show`/`archive` (AUR repository) | `aur_scan_fetch_missing` on, package in no helper cache | fetch its files |
 | `bwrap … makepkg --nobuild --nodeps --holdver` | the same, after a first scan of the files | download, extract and prepare the sources, sandboxed |
+| `gamemoded -s` | automatic scans while the GameMode daemon runs | is GameMode in use right now? |
 | `pacman -Qm` | package scan, blocklist | list AUR packages |
 | `yay -P -g` | at start, only if `yay` is installed | reads yay's configuration (the `keepSrc` option) for the [AUR helper hint](aur-helpers.md) |
 | `yay --keepsrc --save` | only when you click *Set up yay* in that hint | changes yay's configuration; no root |

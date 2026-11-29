@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cachy_sec import engine, scheduler, updater  # noqa: E402
 from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import blocklist, fetch_missing, signedlist  # noqa: E402
+from cachy_sec import blocklist, fetch_missing, gaming, signedlist  # noqa: E402
 from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
 from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from cachy_sec.settings import Settings  # noqa: E402
@@ -699,6 +699,31 @@ class FetchMissingTest(unittest.TestCase):
                 mock.patch("cachy_sec.ignores.matcher", side_effect=lambda v: lambda pkg, rule: pkg in v):
             r = AurScan(settings=Settings(aur_scan_rescan=True)).scan()
         self.assertEqual([(f.package, f.version) for f in r.findings], [("demo", "")])
+
+
+class GamingTest(unittest.TestCase):
+    def _proc(self, *names):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for pid, name in enumerate(names, 100):
+            d = Path(tmp.name) / str(pid)
+            d.mkdir()
+            (d / "comm").write_text(name + "\n")
+        return Path(tmp.name)
+
+    def test_idle_gamemode_daemon_is_not_gaming(self):
+        """The daemon stays running after the first game; that must not stop all later scans."""
+        proc = self._proc("bash", "gamemoded")
+        for code, out, expected in ((0, "gamemode is inactive\n", False), (0, "gamemode is active\n", True),
+                                    (1, "failed\n", False)):
+            with mock.patch("cachy_sec.gaming.run", return_value=(code, out)):
+                self.assertEqual(gaming.gaming_active(proc), expected, out)
+
+    def test_game_processes_count_without_asking_gamemode(self):
+        with mock.patch("cachy_sec.gaming.run") as run:
+            self.assertTrue(gaming.gaming_active(self._proc("reaper")))
+            self.assertFalse(gaming.gaming_active(self._proc("steam", "bash")))
+            run.assert_not_called()
 
 
 class IconsTest(unittest.TestCase):
