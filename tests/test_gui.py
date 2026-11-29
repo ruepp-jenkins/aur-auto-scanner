@@ -288,6 +288,9 @@ class GuiTest(unittest.TestCase):
         self.assertTrue(d.close_btn.isVisible() and d.settings_btn.isVisible())
         self.assertFalse(d.next_btn.isVisible() or d.skip_btn.isVisible())
         self.assertIn("aur-malware-check", d.summary.text())
+        first = " ".join(label.text() for label in d.stack.widget(0).findChildren(QLabel))
+        self.assertIn("own risk", first)
+        self.assertIn("/LICENSE", first)
 
     def test_a_failing_scan_does_not_leave_the_app_busy(self):
         tray = self._tray()

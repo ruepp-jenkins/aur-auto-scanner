@@ -25,7 +25,9 @@
 
 At the first start a window with six short steps opens:
 
-1. **Welcome** – the independent projects that do the scanning, with links.
+1. **Welcome** – the independent projects that do the scanning, with links, and the warning that you use the app at
+   your own risk ([MIT License](https://github.com/ruepp-jenkins/cachyos-security-scanner/blob/master/LICENSE), no
+   warranty, no liability).
 2. **What this app does** – it runs scans and notifies; it does not change your system on its own. The one thing it
    checks itself is the project's own blocklist, meant for emergencies.
 3. **Which scanners?** – `aur-malware-check`, `aur-scan`, automatic ClamAV scans. Each has a **Recommended settings…**

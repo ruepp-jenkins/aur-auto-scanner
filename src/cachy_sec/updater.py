@@ -164,10 +164,19 @@ def describe_version() -> str:
     return text
 
 
-def docs_url(page: str = "README.md") -> str:
-    """GitHub page of a help file, for the tag of the running version (master for development builds)."""
+def _blob_url(path: str) -> str:
+    """A repository file on GitHub, for the tag of the running version (master for development builds)."""
     ref = "master" if __version__ == "0.0.0" else f"v{__version__}"
-    return f"https://github.com/{GITHUB_REPO}/blob/{ref}/docs/{page}"
+    return f"https://github.com/{GITHUB_REPO}/blob/{ref}/{path}"
+
+
+def docs_url(page: str = "README.md") -> str:
+    """GitHub page of a help file."""
+    return _blob_url(f"docs/{page}")
+
+
+def license_url() -> str:
+    return _blob_url("LICENSE")
 
 
 def is_newer(candidate: str) -> bool:

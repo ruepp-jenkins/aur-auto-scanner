@@ -20,6 +20,7 @@ from .settings_dialog import IntervalEdit
 AMC_URL = "https://github.com/lenucksi/aur-malware-check"
 AUR_SCAN_URL = "https://github.com/KiefStudioMA/ks-aur-scanner"
 CLAMAV_URL = "https://www.clamav.net/"
+PROJECT_URL = f"https://github.com/{updater.GITHUB_REPO}"
 
 # "Recommended settings" per scanner: what is changed, and what the popup says about it.
 RECOMMENDED: dict[str, dict] = {
@@ -154,6 +155,15 @@ class TourDialog(QDialog):
             "Antivirus scanner for installed programs.</p>", indent=12))
         lay.addWidget(_text("<p><b>Thank you</b> to these projects and their contributors for making their tools "
                             "available to everyone.</p>"))
+        warning = _text(
+            "<p><b>⚠ Use at your own risk.</b> This app is free software under the "
+            f"<a href=\"{updater.license_url()}\">MIT License</a>: it comes <b>without any warranty and without "
+            "liability</b>. It cannot guarantee that threats are found.<br>"
+            f"<a href=\"{PROJECT_URL}\">Project page on GitHub</a></p>")
+        warning.setObjectName("warning")
+        warning.setStyleSheet("QLabel#warning { background: rgba(210, 153, 34, 40); "
+                              "border: 1px solid rgba(210, 153, 34, 150); border-radius: 4px; padding: 4px 8px; }")
+        lay.addWidget(warning)
         lay.addStretch()
 
     def _page_role(self) -> None:
