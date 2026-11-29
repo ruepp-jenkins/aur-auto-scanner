@@ -18,8 +18,6 @@ mentions. All names and trademarks belong to their owners.
 > [**ClamAV**](https://www.clamav.net/) by Cisco Talos. **Thank you** to their authors and contributors for making their
 > tools available to everyone. Details [below](#which-projects-do-the-aur-scans).
 
-It was called *CachyOS Security Scanner* before. **Coming from that version? It cannot update itself:** [install the new package once by hand](docs/updates.md#-coming-from-cachyos-security-scanner).
-
 Tray app for CachyOS/Arch desktops. It runs in the background, scans on a schedule, and shows a
 notification when something is found. It only provides the UI and scheduling; detection is done by
 external tools. Removal of flagged packages is optional and always needs your click. Each scanner has its own options in the settings, including validated extra arguments.
@@ -63,7 +61,7 @@ Note: the scanners are third-party code that is downloaded from GitHub and run a
 | **Tray menu**<br>![Tray menu](docs/screenshots/tray-menu.png) | **Notification**<br>![Notification when something is found](docs/screenshots/notification.png) |
 | **Findings window**<br>![Findings window](docs/screenshots/findings.png) | **With details**<br>![Findings window with details](docs/screenshots/findings-details.png) |
 
-_The tray menu and the findings window show made-up example data (KDE Breeze Dark, without window title bars); the notification is from an earlier version (title updated to the new name) and looks like your desktop's notifications._
+_The tray menu and the findings window show made-up example data (KDE Breeze Dark, without window title bars); the notification is from an earlier version and looks like your desktop's notifications._
 
 ## Install (CachyOS / Arch)
 

@@ -38,12 +38,11 @@ PYTHONPATH=src python3 -m aur_auto_scanner.signedlist validate lists/*.json   # 
 
 **Version lines.** `install_update.MAX_LINE` is the newest (major, minor) a version may update to; `updater.latest_release` and the root helper enforce it. Leaving a line needs a *stepping release* of the old line that raises it, published as a normal release before the new line (`scripts/check-release-line.py` guards the workflow; procedure in `docs/maintainers.md`, "Version lines"). Never raise it for any other reason, and remind the user of the procedure before a minor/major release.
 
-**New name (from 0.2.4).** The project was `cachy-security-scanner`; installations up to 0.2.3 switch by hand (no
-automatic transition, maintainer's decision). `migrate.py` takes the user's folders and autostart choice over at start
-(a new place the old name was written to belongs there and in `reset.py`); `singleton` also takes the old lock. Keep the
-community lists' signature namespaces `cachy-security-scanner-*` (old installations verify them), the legacy timer name
-`cachy-sec-clamd`, and until 0.3.0 the `/usr/bin/cachy-security-scanner` link in the `PKGBUILD`.
-`bootstrap.py` and `install_update.py` must not import the rest of the app.
+**Legacy names, do not remove.** `cachy-security-scanner` is still needed in: the community lists' signature namespaces,
+the timer name `cachy-sec-clamd`, `migrate.py` and `singleton` (data and lock of older installations; a new place written
+there also belongs in `reset.py`), and until 0.3.0 the launcher link in the `PKGBUILD`. Never delete the release and tag
+`v0.2.8`: older installations update through it. Do not describe the former name in README or `docs/` (maintainer's
+decision). `bootstrap.py` and `install_update.py` must not import the rest of the app.
 
 **Notifications & tray.** `notify.py` runs `notify-send`; clickable ones (`--action … --wait`, one helper thread each, max 10) open the history with the matching entry selected (`Tray._click_to`, `SELECTORS`, `HistoryDialog.select_latest`). The tray icon is the colour of the last result (`Report.icon_status`) but the blue app icon while any scan runs (`Tray._refresh_tray`); menu entries use theme icons.
 

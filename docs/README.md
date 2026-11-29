@@ -44,7 +44,7 @@ flowchart LR
 | 🔎 [Findings window](findings-window.md) | What to do when something is found: open files, ignore, remove |
 | ⚙️ [Settings reference](settings.md) | Every option, its default and its key in the settings file |
 | 🧪 [Scanners and community lists](scanners-and-lists.md) | Which tool does what, false positives, signed lists |
-| 🔄 [Updates](updates.md) | New versions: how you install them and why that is safe; coming from the old name |
+| 🔄 [Updates](updates.md) | New versions: how you install them and why that is safe |
 | 🔁 [Scanner lifecycle](scanner-lifecycle.md) | Where the scanner tools come from, how they are checked, updated and called |
 | 🧩 [AUR helpers](aur-helpers.md) | paru is supported; yay needs a setting; the start-up hint |
 

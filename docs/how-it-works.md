@@ -141,10 +141,6 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | `systemd-run --user` | restart after an update, only if the app was not started by its launcher | start the new program on its own |
 | `systemctl --user …` | only the *Remove old systemd timer* button | clean up an old timer |
 
-Installations that were called *CachyOS Security Scanner* before: at start the installed app renames its old
-`cachy-security-scanner` folders (settings, data, cache) to `aur-auto-scanner`, rewrites your autostart entry under the
-new name and deletes code that versions before 0.2.0 had downloaded. Nothing under the new name is overwritten.
-
 Environment: scanners inherit your environment. The launcher sets `AUR_AUTO_SCANNER_SUPERVISED=2` for the app process, and the installed program runs with `python -I`.
 
 ## 🌐 Network access

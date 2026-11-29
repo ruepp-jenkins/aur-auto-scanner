@@ -103,29 +103,6 @@ sequenceDiagram
   root. To go back to an older version, use `sudo pacman -U` with that release's package yourself.
 - There is no automatic fallback: if a new version does not start, a notification says so and names the releases page.
 
-## 🚚 Coming from "CachyOS Security Scanner"
-
-Up to 0.2.3 the project was called *CachyOS Security Scanner* (package `cachy-security-scanner`).
-
-> ⚠️ **Those versions cannot update themselves to the new name.** They do not even announce it: they only look for a
-> package with the old name and keep saying they are up to date. Install **AUR Auto Scanner** by hand, once.
-
-1. Quit the old app (tray menu → **Quit**).
-2. Download and install the new package:
-
-   ```bash
-   cd /tmp && curl -LO https://github.com/ruepp-jenkins/aur-auto-scanner/releases/latest/download/aur-auto-scanner.pkg.tar.zst && sudo pacman -U aur-auto-scanner.pkg.tar.zst
-   ```
-
-3. pacman asks **`Remove cachy-security-scanner? [y/N]`**, because the new package replaces the old one. Answer **y**;
-   with the default *No* nothing changes.
-4. Start **AUR Auto Scanner** from the application menu.
-
-- At the first start it takes over your settings, history, downloaded scanners and your autostart choice. The folders
-  are renamed from `cachy-security-scanner` to `aur-auto-scanner`.
-- The desktop may treat it as a new program: check the tray icon's visibility and notification settings.
-- This way skips the signature check of the app; later updates are checked as usual.
-
 ## If an update does not install
 
 | Symptom | Check |
