@@ -13,7 +13,8 @@ what to do if something is missing – for example when you run the app from sou
 | `git` | fetching and updating the scanners | `git` | ✅ |
 | `openssh` | verifying signatures (`ssh-keygen -Y verify`) of updates and lists | `openssh` | ✅ |
 | `libnotify` | desktop notifications (`notify-send`) | `libnotify` | ✅ |
-| `pacman` | package data, removal | `pacman` | ✅ |
+| `pacman` | package data, removal, app updates | `pacman` | ✅ |
+| `sudo` and a terminal | installing an app update | `sudo` | for updates |
 | Python 3.14+ | the scanner `aur-malware-check` | `python` (CachyOS often has it) | for that scanner |
 | `bubblewrap` (and `makepkg`, part of `pacman`) | unpacking packages that no helper cache holds | `bubblewrap` | only with [`aur_scan_fetch_missing`](settings.md#aur-scanners) |
 | Rust toolchain | building `aur-scan` once | `rust`, `clang`, `pkgconf`, `openssl` | only if `aur-scan` is on and not installed from the AUR |
@@ -82,7 +83,7 @@ setting on.
 
 With [`aur_scan_fetch_missing`](settings.md#aur-scanners) the app unpacks the sources of packages that no helper cache
 holds inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. It is a dependency of the app's package. If
-you only received a newer app version through the [self-update](updates.md#what-updates-cannot-do), install it yourself:
+it is missing nevertheless (an installation older than 0.2.0 that has not [taken the new package](updates.md#-coming-from-a-version-before-020) yet), install it yourself:
 
 ```bash
 sudo pacman -S bubblewrap

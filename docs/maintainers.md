@@ -5,15 +5,18 @@
 ## Releasing
 
 1. **One-time:** create a signing key, `ssh-keygen -t ed25519 -N "" -f release_key`. Put the public key line into
-   `SIGNER_PUBKEY` in `src/cachy_sec/updater.py` (and check `GITHUB_REPO` there), and store the private key as the
+   `SIGNER_PUBKEY` in `src/cachy_sec/updater.py` and `PUBKEY` in `src/cachy_sec/install_update.py` (and check `GITHUB_REPO` there), and store the private key as the
    repository secret `RELEASE_SIGNING_KEY`. Keep the private key safe: if it is lost or leaked, installed versions
    cannot be moved to a new key without a manual reinstall.
 2. **Nothing to bump in the code.** The version comes from the release tag. The workflow stamps it into
    `src/cachy_sec/__init__.py`, `pyproject.toml` and `PKGBUILD` with `scripts/set-version.sh` (the files in git stay at `0.0.0`). The script also stamps the commit shown in the *About* window.
 3. **Create a GitHub release** tagged `vX.Y.Z` (the tag must point to a commit that contains the current workflows).
-   `.github/workflows/release.yml` then stamps the version, runs the tests, builds `cachy-security-scanner-X.Y.Z.tar.gz`,
-   `SHA256SUMS` and `SHA256SUMS.sig` (SSH signature), builds the Arch package `cachy-security-scanner.pkg.tar.zst` in an
-   Arch container, and attaches everything plus the `PKGBUILD` to the release.
+   `.github/workflows/release.yml` builds the package, installs and starts it in an Arch container, signs it in a
+   separate job and attaches `cachy-security-scanner.pkg.tar.zst`, `….pkg.tar.zst.sshsig` and the `PKGBUILD`. For 0.2.x
+   it also attaches the archive for installations older than 0.2.0 (`cachy-security-scanner-X.Y.Z.tar.gz`,
+   `SHA256SUMS`, `SHA256SUMS.sig`).
+4. **Do not use pre-releases of this repository for testing:** versions before 0.2.0 install them like normal releases.
+   Rehearse in a fork.
 
 ## Community lists
 
@@ -24,16 +27,22 @@ the entry format and review rules.
 
 ## How updates reach users
 
-The app is pure Python, so an update is just the `cachy_sec` package as a tarball.
+- The app looks for the newest release that has the package **and** its `.sshsig` (drafts and pre-releases are
+  skipped), and installs nothing itself: see [Updates](updates.md).
+- Two signature namespaces, one key: `cachy-security-scanner-package` for the package, `cachy-security-scanner` for the
+  checksum file of the archive. The public key is in `updater.py` and in `install_update.py` (a test compares them).
+- `install_update.py` is installed as `/usr/lib/cachy-security-scanner/install-update` and runs as root. It must stay
+  standard-library only: installations without it run the same source with `sudo python -I -c`.
+- **A broken package is not undone automatically.** The workflow therefore starts the built package before publishing.
 
-- It downloads only from `github.com` / `githubusercontent.com` over HTTPS, verifies the SSH signature of `SHA256SUMS`
-  against the key embedded in the app (`ssh-keygen -Y verify`), then the SHA-256 of the tarball, and extracts it safely
-  (no absolute paths, no `..`, no links) into `~/.local/share/cachy-security-scanner/updates/`.
-- Without a configured key, or with a bad signature or checksum, nothing is installed.
-- The pacman-installed files are never modified. A new version that crashes within 30 seconds of its start is discarded
-  and the packaged version runs again. If the package later catches up to the downloaded version, the downloaded copy is dropped.
-- A restart is triggered automatically only when the app was started through its `cachy-security-scanner` launcher.
-- Updates replace Python files only; changes to system files (pacman hook, new package dependencies) need a newly installed package.
+### The transition for installations older than 0.2.0 (0.2.x only)
+
+Their updater downloads the archive and runs it on top of the old package ("bridge" mode, `bridge.py`). The archive
+format is a contract with that old code: those asset names, namespace `cachy-security-scanner`, only files below
+`cachy_sec/`, `__version__` equal to the tag. `scripts/check-old-updaters.py` (run by CI) installs the current code with
+the real updaters of old tags and starts it. For 0.3.0: remove `bridge.py`, the bridge branches, that script and the
+archive steps. Versions 0.0.4 and later then still find the last 0.2.x; 0.0.1 to 0.0.3 only look at the newest release
+and have to install by hand (say so in the release notes).
 
 ## Development
 

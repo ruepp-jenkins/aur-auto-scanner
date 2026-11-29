@@ -22,7 +22,7 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 ## Architecture (the parts that span several files)
 
-**Process model.** `cachy-security-scanner` → `bootstrap.main()` is a supervisor that runs `python -m cachy_sec` as a child. It prefers a verified downloaded update (`~/.local/share/cachy-security-scanner/updates/<ver>/`, put on `PYTHONPATH`), discards it if it crashes within 30 s, and restarts the child on exit code 75 (`updater.RESTART_EXIT_CODE`). `app.main()` takes a single-instance `flock` (`singleton.py`) and builds `app.Tray`, which owns all timers and dialogs.
+**Process model.** `/usr/bin/cachy-security-scanner` (`data/`, `python -I`) → `bootstrap.main()`, a stdlib-only supervisor that runs the app from `/usr/lib/cachy-security-scanner/` as a child with `-I` and restarts itself (`execv`) on exit code 75. `app.main()` takes a single-instance `flock` (`singleton.py`) and builds `app.Tray`, which owns all timers and dialogs.
 
 **Scan flow.** Triggers (start, pacman hook, interval, tray click) → `Tray.scan()` → worker thread (`_Job` on `QThreadPool`) → `engine.run_scan()` → for each *enabled* scanner (`engine.enabled_scanners`): `update()` (git clone/pull, cargo build) then `scan()` → `engine.Report` → `history.record()` (one JSON file per scanner) → `Tray._finished()` sets the tray icon (`Report.icon_status`), notifies (`notify.py`, `notify-send`) and opens or updates the single `FindingsDialog`. Automatic scans stay quiet when nothing is new (`engine.finding_key`); `engine.merge_findings` keeps the findings of a scanner that failed. Settings are re-read from disk before each scan (`_reload_settings`). Only one package scan at a time; a package change during a scan queues one more.
 
@@ -34,7 +34,9 @@ PYTHONPATH=src python3 -m cachy_sec.signedlist validate lists/*.json   # what CI
 
 **Scheduling.** Pure functions in `scheduler.py` (testable without Qt) decide delays and "binary scan due" (package scans have a wait but no minimum gap: every change must be scanned); `Tray` wires them to timers. Binary-scan timing is persisted in two state files (`binary-last-scan` = last attempt, `binary-last-success`). Background binary scans are one process at a time: an event trigger cancels the running one (`clamd.cancel_background`) and restarts (`Tray._binary_next`); `Tray._refresh_tray` shows the blue icon while any scan runs.
 
-**Version & updates.** The version in git is always `0.0.0`; the release tag is the source of truth (`scripts/set-version.sh` stamps it in CI). `updater.py` only talks to GitHub hosts, verifies signature + SHA-256, and extracts safely. `updater.docs_url()` builds the Help links from the running version's tag.
+**Version & updates.** The version in git is always `0.0.0`; the release tag is the source of truth (`scripts/set-version.sh` stamps it in CI). Only pacman holds the program: `updater.py` checks and downloads (GitHub hosts only, signature), a terminal runs `install_update.py` as root (stdlib only, checks its own copy; the app never installs anything), and the app restarts when `pacman -Q` changed. `updater.mode()` is `package`, `bridge` or `source`. `updater.docs_url()` builds the Help links from the running version's tag.
+
+**Transition (until 0.3.0).** Installations before 0.2.0 receive the code through their old updater (`bridge.py`). The release archive format is a contract with that old code; `scripts/check-old-updaters.py` checks it (CI). `bootstrap.py` and `install_update.py` must not import the rest of the app.
 
 **Notifications & tray.** `notify.py` runs `notify-send`; clickable ones (`--action … --wait`, one helper thread each, max 10) open the history with the matching entry selected (`Tray._click_to`, `SELECTORS`, `HistoryDialog.select_latest`). The tray icon is the colour of the last result (`Report.icon_status`) but the blue app icon while any scan runs (`Tray._refresh_tray`); menu entries use theme icons.
 

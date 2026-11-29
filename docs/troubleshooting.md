@@ -127,7 +127,9 @@ Run `aur-scan check <package>` (for the app's own build:
 - No hook when running from source; see [the pacman hook](setup-requirements.md#-the-pacman-hook).
 - There is a short wait (*Wait after the last change*, 20 s by default); a scan is deferred, not lost.
 
-### Update does not apply
+### An update does not install, or the app does not start
+
+If it does not start after an update, install another version's package from the releases page with `sudo pacman -U`.
 
 → [Updates](updates.md#if-an-update-does-not-install).
 
@@ -159,15 +161,15 @@ Open an issue: [github.com/ruepp-jenkins/cachyos-security-scanner/issues](https:
 deletes:
 
 - `~/.config/cachy-security-scanner/` (settings, accepted findings)
-- `~/.local/share/cachy-security-scanner/` (history, scanner checkouts and builds, downloaded app updates)
-- `~/.cache/cachy-security-scanner/` (community lists, fetched AUR packages)
+- `~/.local/share/cachy-security-scanner/` (history, scanner checkouts and builds)
+- `~/.cache/cachy-security-scanner/` (community lists, fetched AUR packages, downloaded update)
 - your autostart entry `~/.config/autostart/cachy-security-scanner.desktop`, and the ClamAV timer of earlier versions
 
 The same window also shows these deletions as shell commands with a **Copy commands** button, if you rather run them
 yourself: choose *Cancel*, quit the app, then paste them into a terminal.
 
 A notification says when it is done. Start the app again from the application menu: it begins like a new installation,
-with the welcome tour, and runs the packaged version until it updates itself again. **Not** touched: the installed
+with the welcome tour. **Not** touched: the installed
 package and its pacman hook, AUR helper caches and their settings (for example yay's `keepSrc`), data that the scanners
 or `cargo` keep in their own folders, and a log that a still open ClamAV terminal window writes afterwards. If one of
 the three folders is a symbolic link, it is left alone and the notification names it.
@@ -181,5 +183,5 @@ the three folders is a symbolic link, it is left alone and the notification name
 | history | *Scan history → Clear history…* or `rm ~/.local/share/cachy-security-scanner/history/*` |
 | fetched AUR packages (fetched again at the next scan) | `rm -rf ~/.cache/cachy-security-scanner/aur` |
 | scanner checkouts (re-cloned at the next scan) | `rm -rf ~/.local/share/cachy-security-scanner/vendor` |
-| downloaded update (back to the packaged version) | `rm -rf ~/.local/share/cachy-security-scanner/updates` |
+| downloaded update package | `rm -rf ~/.cache/cachy-security-scanner/update` |
 | everything | use *Reset everything…* (above) |

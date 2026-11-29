@@ -14,14 +14,14 @@ servers it contacts and which privileges it uses. If something here is wrong, th
 | Role | **orchestrator and UI** – it does not contain detection logic |
 | Detection | external programs, started as separate processes (see below) |
 | Network | the app's own downloads: only GitHub; with the opt-in for missing packages also the AUR and the packages' sources (see below); no telemetry, no account |
-| Root rights | only via polkit for a package removal you confirm, plus one `touch` in a pacman hook |
+| Root rights | only after your confirmation and password (removing a package, installing an update), plus one `touch` in a pacman hook |
 | License | MIT; the scanners keep their own licenses and are **not bundled** |
 
 ```mermaid
 flowchart TB
     subgraph user["your login session (unprivileged)"]
       direction TB
-      A["cachy-security-scanner<br/>(launcher/supervisor)"] --> B["python -m cachy_sec<br/>(tray app)"]
+      A["cachy-security-scanner<br/>(launcher/supervisor)"] --> B["python -I<br/>(tray app)"]
       B -->|"QThreadPool jobs"| C["scanner processes<br/>nice 19 / ionice"]
       B --> N["notify-send"]
       B --> O["editor / xdg-open<br/>(Open files)"]
@@ -29,6 +29,7 @@ flowchart TB
     H["pacman hook (root)<br/>touch trigger file"] -.->|"file watcher"| B
     B -.->|"pkexec pacman -Rns<br/>(only after your confirmation)"| P["pacman (root via polkit)"]
     B -->|"HTTPS / git"| G[("GitHub")]
+    B -.->|"app update<br/>(you, with sudo)"| I["install-update + pacman -U (root)"]
     B -.->|"only with aur_scan_fetch_missing"| U[("AUR and package sources")]
 ```
 
@@ -51,7 +52,7 @@ All paths follow the XDG standard; the defaults are shown.
 | `history/` | the [scan history](scan-history.md): `*.json` per scanner and scan, `*-binaries.log` |
 | `vendor/aur-malware-check/` | `git clone --depth 1` of the scanner |
 | `vendor/ks-aur-scanner/` | clone of `aur-scan` and its Rust build output (`target/`), only if `aur-scan` is not installed from the AUR |
-| `updates/<version>/` and `updates/current` | a verified downloaded update of the app, see [Updates](updates.md) |
+| `updates/` | only left over from versions before 0.2.0; the installed package deletes it |
 | `deferred-scans.json` | automatic scans that wait for the end of a game: which kind, why and since when |
 | `binary-last-scan`, `binary-last-success` | timestamps of the last ClamAV scan attempt and the last one that ran to a result (used to schedule the next) |
 
@@ -61,6 +62,7 @@ All paths follow the XDG standard; the defaults are shown.
 |---|---|
 | the two community lists and their signatures, their version tags (ETag), small status markers | replaced only by a verified download |
 | `aur/repo/`, `aur/work/`, `aur/state/` | only with `aur_scan_fetch_missing`: AUR repositories, unpacked sources (can be large) and what was found in them |
+| `update/` | the downloaded package and signature of an update you started |
 
 ### Other places
 
@@ -74,7 +76,7 @@ All paths follow the XDG standard; the defaults are shown.
 
 | Path | Purpose |
 |---|---|
-| `/usr/lib/python*/site-packages/cachy_sec/` and `/usr/bin/cachy-security-scanner` | the program |
+| `/usr/lib/cachy-security-scanner/` and `/usr/bin/cachy-security-scanner` | the program, and `install-update` |
 | `/usr/share/libalpm/hooks/cachy-security-scanner.hook` | the [pacman hook](setup-requirements.md#-the-pacman-hook) |
 | `/usr/lib/tmpfiles.d/cachy-security-scanner.conf` | creates `/var/lib/cachy-security-scanner/` and the trigger file |
 | `/var/lib/cachy-security-scanner/trigger` | empty file whose modification time the hook updates |
@@ -127,16 +129,19 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | `clamdscan --fdpass -i -- <paths>` | binary scan | ClamAV client; terminal on request, background when scheduled |
 | `nice -n 19`, `ionice -c 2 -n 7` | in front of the heavy commands above | low priority (setting) |
 | `ssh-keygen -Y verify` | updates and lists | signature check |
+| `pacman -Q cachy-security-scanner` | updates | which version is installed |
 | `git log -1` (own checkouts) | *About* window, report versions | commit and date |
 | `aur-scan --version`, `aur-scan ioc`, `clamdscan --version` | also at start and after each scan | the *Versions* block of the report links (kept in memory, nothing is sent) |
 | `notify-send` | notifications. For clickable ones (findings, errors) with `--action=… --wait`, which keeps one short-lived helper process per open notification (at most 10) until it is clicked or dismissed | |
 | editor of your choice / `xdg-open` | *Open files*, *Open folder* | **folder path as the only argument**; never a file from a finding |
 | file manager (desktop's default) | a path clicked in the *About* window | opens the folder, or the folder containing the file; never the file itself |
 | a terminal emulator (`xdg-terminal-exec`, `konsole`, …) | binary scan on request | shows live output |
-| `pkexec pacman -Rns --noconfirm -- <packages>` | *Remove packages…* after your confirmation | the only root action |
+| `pkexec pacman -Rns --noconfirm -- <packages>` | *Remove packages…* after your confirmation | root, via polkit |
+| `sudo /usr/lib/cachy-security-scanner/install-update <package> <signature>` in a terminal (`systemd-run --user --scope`) | after your *Yes* to an update | checks the package and runs `pacman -U` as root |
+| `systemd-run --user` | restart after the migration from a version before 0.2.0 | start the new program on its own |
 | `systemctl --user …` | only the *Remove old systemd timer* button | clean up an old timer |
 
-Environment: scanners inherit your environment. The launcher sets `CACHY_SEC_SUPERVISED=1` for the app process.
+Environment: scanners inherit your environment. The launcher sets `CACHY_SEC_SUPERVISED=2` for the app process, and the installed program runs with `python -I`.
 
 ## 🌐 Network access
 
@@ -145,7 +150,7 @@ The app's own downloads (updates and lists) go **only to GitHub**; it refuses an
 | Destination | Purpose | Frequency |
 |---|---|---|
 | `api.github.com/repos/ruepp-jenkins/cachyos-security-scanner/releases` | find the newest release | 30 s after start, then daily (if automatic updates are on), or manual check |
-| `github.com/…/releases/download/vX.Y.Z/…` | update tarball, `SHA256SUMS`, signature | only when a newer version exists |
+| `github.com/…/releases/download/vX.Y.Z/…` | the package and its signature | only after your *Yes* to an update |
 | `github.com/…/releases/download/lists/…` | the two community lists and their signatures | checked at start, before every scan, hourly and when you press *Refresh lists*; transferred only if changed (ETag) |
 | `github.com/…/issues/new?template=…` | opened **in your browser** by the report buttons, with package, version, rule and a *Versions* block in the link; the app itself sends nothing | only when you click a report button |
 | `aur.archlinux.org` | `git` fetches the repository of a package that no helper cache holds | only with `aur_scan_fetch_missing`, at package scans |
@@ -166,7 +171,7 @@ address, just as when you install with an AUR helper. A report reaches GitHub on
 
 | Asset | Protection |
 |---|---|
-| App updates | SSH signature (ed25519, namespace `cachy-security-scanner`) over `SHA256SUMS` + SHA-256 of the tarball; public key embedded in the app; HTTPS; GitHub hosts only; safe extraction; crash fallback |
+| App updates | SSH signature (ed25519, namespace `cachy-security-scanner-package`) over the package, checked after the download and again by root on its own copy; only newer versions; public key embedded; HTTPS; GitHub hosts only, see [Updates](updates.md#-how-it-is-kept-safe) |
 | Community lists | own signature namespace per list; verified on download and on every load; unverified lists are ignored; they can only add a finding (blocklist) or hide a specific finding for an exact version (false positives) |
 | AUR packages fetched for scanning (opt-in) | not signature-verified; `makepkg` verifies the checksums of the PKGBUILD and runs it only inside a bubblewrap sandbox, see [the details and the risk](scanner-lifecycle.md#-packages-that-no-helper-cache-holds) |
 | Scanner checkouts | fetched over HTTPS with `git`; **not** signature-verified by this app (the upstream projects are trusted at the level of their GitHub repositories). A broken checkout is deleted and cloned again |
@@ -182,7 +187,8 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
 | everything the app normally does | your user, no elevated rights |
 | writing the trigger file | the **pacman hook**, as root, one `touch` on one file; it never runs a scan and never blocks pacman |
 | removing packages | `pkexec` (polkit) – asks for your password, runs only `pacman -Rns --noconfirm -- <names>`; only after the confirmation, and package names are checked against a strict pattern first (anything else is refused) |
-| no `setuid` helpers, no systemd system service, no `sudo` | |
+| installing an app update | `sudo` in a terminal you see – only the package `cachy-security-scanner`, signed and newer, with pacman's own confirmation |
+| no `setuid` helpers, no systemd system service, nothing as root without your password | |
 
 ## 🧵 Runtime behaviour
 
@@ -190,7 +196,7 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
 - **Scans run in worker threads** (`QThreadPool`), the UI stays responsive. Only one package scan runs at a time; a
   package change during a scan queues one more afterwards.
 - **Settings are re-read from disk before every scan**; the file on disk is the source of truth.
-- **Timers:** interval scan timer (if on), 10-minute check of the lists' age, daily update check, 10-minute poll for the binary
+- **Timers:** interval scan timer (if on), 10-minute check of the lists' age, daily update check, 10-minute check whether a newer package was installed, 10-minute poll for the binary
   interval, 5-second restart poll (only while an update waits), 3-second refresh (only while the history window is open).
   Otherwise the app is idle.
 - **Binary scans** run in the background as one process at a time. A new trigger (package change, start, together with a package scan) **cancels** a running one (SIGTERM to the `clamdscan` client; the history shows it as skipped) and starts a fresh scan, so the newest state is always scanned. There is no minimum time between scans. The interval trigger never cancels, it waits.
@@ -210,7 +216,7 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
   code runs at all is the opt-in `aur_scan_fetch_missing`: `makepkg` runs the PKGBUILD and its `prepare()` inside a
   sandbox to unpack sources; nothing is built or installed.
 - No telemetry, no crash reports, no accounts, no ads.
-- No installation into system folders by itself; updates stay in your home directory.
+- No installation by itself: an app update is installed only when you start it and type your password.
 
 ## 🔎 Verify it yourself
 

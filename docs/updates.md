@@ -2,75 +2,104 @@
 
 ← [Help overview](README.md)
 
-The app can update itself. This page explains what that means, how it is kept safe and how to control it.
+This page explains how the app learns about new versions, how you install them and how that is kept safe.
 
 ## The short version
 
 | Question | Answer |
 |---|---|
 | Where do updates come from? | **Only** the project's [GitHub Releases](https://github.com/ruepp-jenkins/cachyos-security-scanner/releases) |
-| Are they checked? | ✅ Every update is **signed**; the app verifies signature and checksum before installing anything |
-| Where are they installed? | In **your home folder** (`~/.local/share/cachy-security-scanner/updates/`), never into system folders |
-| When? | 30 seconds after start, then daily (if automatic updates are on) |
-| When does it restart? | By itself, when **no scan runs and none of its windows is open** |
-| Can I turn it off? | ✅ *Settings → Check for app updates automatically…* |
+| What gets installed? | The **pacman package** of the release, with `pacman -U`. There is no other copy of the program |
+| Does it install by itself? | **No.** It tells you; you start the installation and type your password |
+| Are packages checked? | ✅ Every package is **signed**; it is checked after the download and again by root right before installing |
+| When does it look? | 30 seconds after start, then daily (if automatic checks are on), or *Check for app updates* |
+| Can I turn it off? | ✅ *Settings → Check for app updates automatically* |
 
-## How it works, step by step
+## Installing an update
+
+When a newer release exists:
+
+- one notification per version,
+- a **second tray icon** (an orange arrow) next to the app's icon – your desktop decides where it places it; in KDE
+  Plasma it may end up in the hidden-icons area,
+- a menu entry **Install update X…**.
+
+Click the icon or the entry, answer **Yes**, and:
+
+1. The app downloads the package and its signature to `~/.cache/cachy-security-scanner/update/` and checks them.
+2. A terminal opens and runs `sudo /usr/lib/cachy-security-scanner/install-update …`. Type your password.
+3. The script checks again and pacman asks for its usual confirmation. New dependencies are installed with it.
+4. The app notices the new version and **restarts itself** as soon as no scan runs and none of its windows is open.
+   Meanwhile the tray entry **Restart to apply update** says why it waits; clicking it restarts at once.
+
+If pacman cannot download new dependencies, update the system first (`sudo pacman -Syu`) and try again.
+
+The app also restarts when you install a new package yourself. By hand (the question window shows this command, too):
+
+```bash
+cd /tmp && curl -LO https://github.com/ruepp-jenkins/cachyos-security-scanner/releases/latest/download/cachy-security-scanner.pkg.tar.zst && sudo pacman -U cachy-security-scanner.pkg.tar.zst
+```
+
+This way skips the signature check of the app.
+
+## 🔐 How it is kept safe
 
 ```mermaid
 sequenceDiagram
     participant App
     participant GH as GitHub Releases
+    participant Root as install-update (root)
     App->>GH: list releases (HTTPS, github.com only)
-    GH-->>App: newest complete release
-    App->>GH: download SHA256SUMS + SHA256SUMS.sig + tarball
-    App->>App: verify signature with the embedded public key
-    App->>App: verify SHA-256 of the tarball
-    App->>App: unpack safely into ~/.local/share/…/updates/
-    App->>App: restart when idle (supervisor starts the new version)
+    App->>GH: after your Yes: package + .sshsig
+    App->>App: verify the signature
+    App->>Root: sudo, in a terminal
+    Root->>Root: copy both into a folder only root can write
+    Root->>Root: verify the copy, package name, newer version
+    Root->>Root: pacman -U the copy
+    App->>App: notice the new version, restart when idle
 ```
 
-- The app is plain Python, so an update is only the program's code as a tarball (`cachy_sec`).
-- The public key that checks the signature is **built into the app**. Without a valid signature or checksum **nothing is
-  installed** ("fail closed").
-- Unpacking refuses absolute paths, `..` and links.
-- The installed pacman package is never changed. The downloaded version is placed *on top* when the app starts. If that
-  new version **crashes within 30 seconds** of starting, it is thrown away and the packaged version runs again.
-- When a newer pacman package arrives later, the downloaded copy is dropped.
+- The program lives in `/usr/lib/cachy-security-scanner/` and belongs to root. It is started with `python -I`, so no
+  environment variable or file in your home folder can take its place.
+- `install-update` checks **its own copy** and installs exactly that copy: the downloaded file cannot be swapped while
+  you type your password. It refuses a missing or wrong signature, another package, and a version that is not newer
+  (no downgrades).
+- The public key is built into the app and the script. Without a valid signature nothing is installed.
+- **Limits:** this protects against a manipulated download. It cannot protect against software that already controls your
+  user session (it could put any command in front of a password prompt). Whoever holds the release key can install as
+  root. To go back to an older version, use `sudo pacman -U` with that release's package yourself.
+- There is no automatic fallback: if a new version does not start, a notification says so and names the releases page.
 
-## Automatic vs. manual
+## 🚚 Coming from a version before 0.2.0
 
-| Setting *Check for app updates automatically and install them* | Automatic check | Menu **Check for app updates** |
-|---|---|---|
-| ✅ **on** (default) | 30 s after start, then daily; installs without asking | looks and installs without asking |
-| ⬜ **off** | none | looks and then shows a window *"Version X is available … Install it now?"* – you decide |
+Older versions downloaded new code into your home folder and ran it on top of the installed package. They receive 0.2.0
+the same way, **one last time**. After that the app says **New package needed**:
 
-After the installation the app restarts itself as soon as it is idle. While it waits, the tray entry
-**Restart to apply update** says why (for example *waiting: the window "Scan history" is open*), and after a minute a
-notification explains it. Clicking the entry restarts immediately.
+- Click the second tray icon (or *Install the new package X…*), answer **Yes**, type your password. From then on only
+  pacman holds the program, and the old download folder is deleted.
+- Versions 0.0.1 to 0.0.3 do not restart by themselves after the download: use *Restart to apply update*, or log in again.
+- If you had automatic updates switched off, use *Check for app updates* once.
+- You may refuse: scanning continues, but **there are no further updates** until the package is installed.
+- The same step by hand: the command above.
 
-> 🔁 The restart works when the app was started through its launcher `cachy-security-scanner` (menu entry, autostart).
-> When you start it by hand from source, there is no supervisor to relaunch it: the app tells you to start it again.
-
-## What updates cannot do
-
-Updates replace **Python files only**. Changes to system files – the pacman hook, new package dependencies (for example
-`bubblewrap`) – come with a newly installed package: download the new `.pkg.tar.zst` from the release and install it with `sudo pacman -U`.
-
-## Checking your version
-
-- Tray menu → **About**: version, commit and whether you run the installed package or a downloaded update.
-- **Settings → bottom of the dialog**: *version X* and, if one is waiting, *update Y installed, applied on restart*.
-- The help button opens the documentation of the **tag of your version**.
+The old way keeps working for all 0.2.x releases; from 0.3.0 on, releases only carry the package.
 
 ## If an update does not install
 
 | Symptom | Check |
 |---|---|
-| "download failed" | network / GitHub reachable? |
-| "signature verification failed" | do not retry blindly: report it in an issue. It can also mean the release is incomplete |
-| "no release signing key configured" | a development build without the embedded key |
-| nothing happens | automatic updates off? Use *Check for app updates* in the tray menu |
-| restart never comes | a window is open or a scan is running; close it, or use *Restart to apply update* |
+| "Update failed: download failed" | network / GitHub reachable? |
+| "signature verification failed" / "NOT installed: the signature…" | do not retry blindly: report it in an issue. It can also mean the release is incomplete |
+| "NOT installed: version … is not newer" | that version (or a newer one) is installed already |
+| pacman cannot retrieve files | `sudo pacman -Syu`, then try again |
+| no terminal opens | the app shows the command to run by hand |
+| no second icon | look in the hidden-icons area of the tray; the menu entry is always there |
+| the app does not restart | a window is open or a scan is running; close it, or use *Restart to apply update* |
 
-More on the trust model for maintainers: [Maintainer notes](maintainers.md#how-updates-reach-users).
+## Checking your version
+
+- Tray menu → **About**: version, commit and kind of installation.
+- **Settings → bottom of the dialog**: *version X*.
+- The help button opens the documentation of the **tag of your version**.
+
+More for maintainers: [Maintainer notes](maintainers.md#how-updates-reach-users).
