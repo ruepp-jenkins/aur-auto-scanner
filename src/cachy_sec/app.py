@@ -518,9 +518,9 @@ class Tray(QObject):
         if result is None:
             notify.notify("Update failed", error, kind="bad")
             return
-        _version, package, signature = result
+        version, package, signature = result
         command = updater.install_command(package, signature)
-        if not terminal.run_update(command):
+        if not terminal.run_update(command, updater.current_version(), version):
             self._show_manual_command()
             return
         self._watch_until = time.monotonic() + INSTALL_WATCH_S

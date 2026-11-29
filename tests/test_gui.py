@@ -327,6 +327,7 @@ class GuiTest(unittest.TestCase):
             pump(lambda: run.called and not tray._installing, 5)
         self.assertEqual(run.call_args.args[0],
                          ["/usr/bin/sudo", "/usr/lib/cachy-security-scanner/install-update", "/tmp/p", "/tmp/s"])
+        self.assertEqual(run.call_args.args[1:], ("0.2.0", "0.3.0"))
         self.assertTrue(tray.install_watch.isActive())
         self.assertIsNone(tray._reset_blocker())  # the terminal may have been closed long ago
         with mock.patch.object(appmod.updater, "installed_changed", return_value="0.3.0"):

@@ -1973,10 +1973,17 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual(cmd[-2:], ["/tmp/p", "/tmp/s"])
         self.assertIn("def verify", cmd[4])
         with mock.patch.object(terminal, "find_terminal", return_value=("/usr/bin/konsole", ["-e"])):
-            argv = terminal.update_command(cmd)
+            argv = terminal.update_command(cmd, "0.2.0", "0.2.1")
         self.assertEqual(argv[:4], ["/usr/bin/konsole", "-e", "bash", "-c"])
+        self.assertEqual(argv[-len(cmd) - 2:-len(cmd)], ["0.2.0", "0.2.1"])
         self.assertEqual(argv[-len(cmd):], cmd)  # passed as arguments, never part of the script
-        self.assertEqual(subprocess.run(["bash", "-n", "-c", terminal.UPDATE_SCRIPT]).returncode, 0)
+        # the header comes before the command (which asks for the password), and the command keeps its arguments
+        shown = subprocess.run(["bash", "-c", terminal.UPDATE_SCRIPT, "update", "0.2.0", "0.2.1", "printf", "[%s]\\n", "a b"],
+                               input="\n", capture_output=True, text=True, check=True).stdout
+        for part in ("CachyOS Security Scanner - update", "Installed version : 0.2.0", "New version       : 0.2.1",
+                     "Signature         : valid", "Done."):
+            self.assertIn(part, shown)
+        self.assertLess(shown.index("Signature"), shown.index("[a b]"))
 
     def test_old_download_folder_is_removed_only_by_the_installed_package(self):
         folder = Path(self.tmp.name) / "cachy-security-scanner" / "updates"
