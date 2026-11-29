@@ -1,47 +1,19 @@
 name: Release
-# Create a GitHub release (tag vX.Y.Z); this workflow builds, signs and attaches the update bundle.
+# Create a GitHub release (tag vX.Y.Z); this workflow builds, tests, signs and attaches everything.
 on:
   release:
     types: [published]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  build:
-    if: startsWith(github.event.release.tag_name, 'v')  # the rolling lists release is not an app release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with: { python-version: "3.12" }
-      - name: Stamp version from the release tag
-        run: echo "VERSION=$(scripts/set-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_ENV"
-      - run: python -m unittest discover -s tests
-      - name: Build update bundle
-        run: |
-          mkdir dist
-          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2020-01-01' \
-            -C src -czf "dist/cachy-security-scanner-${VERSION}.tar.gz" --exclude='__pycache__' cachy_sec
-          cd dist && sha256sum "cachy-security-scanner-${VERSION}.tar.gz" > SHA256SUMS
-      - name: Sign checksums
-        env:
-          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-        run: |
-          umask 077
-          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key"
-          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner dist/SHA256SUMS
-          rm -f "$RUNNER_TEMP/key"
-      - name: Attach to release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* PKGBUILD --clobber
   package:
-    # Prebuilt Arch package so users do not need makepkg/base-devel: pacman -U <file>
-    needs: build
+    # The Arch package that installations update themselves with.
+    if: startsWith(github.event.release.tag_name, 'v')  # the rolling lists release is not an app release
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm git github-cli python python-build python-installer python-setuptools python-wheel
+        run: pacman -Syu --noconfirm git
       - uses: actions/checkout@v7
       - name: Build package
         run: |
@@ -49,10 +21,97 @@ jobs:
           useradd -m builder
           mkdir -p /tmp/out && chown builder /tmp/out
           cp PKGBUILD /tmp/out/ && cd /tmp/out
-          # -d: skip dependency installation (pure Python, runtime deps are only needed on the user's machine)
+          # -d: runtime dependencies are installed with the package below
           su builder -c 'PKGDEST=/tmp/out makepkg -d -f --noconfirm'
           mv /tmp/out/cachy-security-scanner-*-any.pkg.tar.zst /tmp/out/cachy-security-scanner.pkg.tar.zst
+      - name: Install it and start the installed code
+        # There is no fallback to an older version any more: a package that does not start must never be published.
+        run: |
+          pacman -U --noconfirm /tmp/out/cachy-security-scanner.pkg.tar.zst
+          test -x /usr/lib/cachy-security-scanner/install-update
+          cd / && QT_QPA_PLATFORM=offscreen python -I - <<'PY'
+          import importlib, pkgutil, sys
+          sys.path.insert(0, "/usr/lib/cachy-security-scanner")
+          import cachy_sec
+          for module in pkgutil.walk_packages(cachy_sec.__path__, "cachy_sec."):
+              if module.name != "cachy_sec.__main__":
+                  importlib.import_module(module.name)
+          from cachy_sec import updater
+          assert updater.mode() == "package", updater.mode()
+          assert updater.installed_package_version() == cachy_sec.__version__
+          PY
+          rc=0; QT_QPA_PLATFORM=offscreen timeout 120 cachy-security-scanner || rc=$?
+          test "$rc" = 3  # it starts and only misses a system tray
+      - uses: actions/upload-artifact@v7
+        with: { name: package, path: /tmp/out/cachy-security-scanner.pkg.tar.zst, if-no-files-found: error }
+  bundle:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }  # the old updaters are taken from their tags
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Old installations can take this version over
+        run: python scripts/check-old-updaters.py
+      - name: Stamp version from the release tag
+        run: echo "VERSION=$(scripts/set-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_ENV"
+      - run: python -m unittest discover -s tests
+      - name: Build the archive for installations older than 0.2.0
+        run: |
+          mkdir dist
+          cp PKGBUILD dist/
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2020-01-01' \
+            -C src -czf "dist/cachy-security-scanner-${VERSION}.tar.gz" --exclude='__pycache__' cachy_sec
+          cd dist && sha256sum "cachy-security-scanner-${VERSION}.tar.gz" > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with: { name: bundle, path: dist/, if-no-files-found: error }
+  sign:
+    # The only job with the signing key; it runs none of the build tools.
+    needs: [package, bundle]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: package, path: dist }
+      - uses: actions/download-artifact@v8
+        with: { name: bundle, path: dist }
+      - name: Sign package and checksums
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key"
+          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner-package dist/cachy-security-scanner.pkg.tar.zst
+          mv dist/cachy-security-scanner.pkg.tar.zst.sig dist/cachy-security-scanner.pkg.tar.zst.sshsig
+          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n cachy-security-scanner dist/SHA256SUMS
+          rm -f "$RUNNER_TEMP/key"
+      - name: Verify with the key built into the app
+        run: |
+          key=$(PYTHONPATH=src python3 -c 'from cachy_sec import updater; print(updater.SIGNER_PUBKEY)')
+          printf 'release %s\n' "$key" > "$RUNNER_TEMP/signers"
+          verify() { ssh-keygen -Y verify -f "$RUNNER_TEMP/signers" -I release -n "$1" -s "$2" < "$3"; }
+          verify cachy-security-scanner-package dist/cachy-security-scanner.pkg.tar.zst.sshsig dist/cachy-security-scanner.pkg.tar.zst
+          verify cachy-security-scanner dist/SHA256SUMS.sig dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with: { name: signed, path: dist/, if-no-files-found: error }
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: signed, path: dist }
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" /tmp/out/cachy-security-scanner.pkg.tar.zst --clobber --repo "$GITHUB_REPOSITORY"
+          REPO: ${{ github.repository }}
+        run: |
+          upload() { gh release upload "$GITHUB_REF_NAME" "$@" --clobber --repo "$REPO"; }
+          upload dist/cachy-security-scanner.pkg.tar.zst dist/cachy-security-scanner.pkg.tar.zst.sshsig dist/PKGBUILD
+          # The archive last, so that no old installation takes over a release whose package is not there yet.
+          # Only for 0.2.x: later releases have no archive, and old installations then find the last 0.2.x.
+          case "$GITHUB_REF_NAME" in
+            v0.2.*) upload dist/cachy-security-scanner-*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sig ;;
+          esac
