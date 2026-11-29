@@ -16,7 +16,7 @@
    it also attaches the archive for installations older than 0.2.0 (`cachy-security-scanner-X.Y.Z.tar.gz`,
    `SHA256SUMS`, `SHA256SUMS.sig`).
 4. **Do not use pre-releases of this repository for testing:** versions before 0.2.0 install them like normal releases.
-   Rehearse in a fork.
+   [Rehearse in a fork](rehearsal.md).
 
 ## Community lists
 
