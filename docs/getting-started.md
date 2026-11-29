@@ -34,8 +34,8 @@ At the first start a window with six short steps opens:
    button that first lists what it changes, why, and the effects; nothing happens until you click **Apply**.
 4. **Community lists and missing packages** – blocklist, false-positive list and
    [downloading missing packages](scanner-lifecycle.md#-packages-that-no-helper-cache-holds), each with its risk.
-5. **When to scan?** – at start, after package changes, at intervals, skipping on battery or in
-   [gaming mode](settings.md#when-to-scan).
+5. **When to scan?** – at start, after package changes, at intervals, skipping on battery,
+   postponing in [gaming mode](settings.md#when-to-scan).
 6. **Ready** – a summary, then **Save and close** or **Save and open settings**.
 
 Your choices are taken over **only** with one of those two buttons. **Skip tour** (or closing the window) keeps the
@@ -80,7 +80,7 @@ in the [settings](settings.md#when-to-scan).
   analysis, and keep the *community false-positive list* on.
 - 🦠 Want binary scans? → [Set up ClamAV](setup-clamav.md), then enable the triggers you like in
   [Settings → Binary scan](settings.md#binary-scan-with-clamav).
-- 🎮 Gaming? *Skip automatic scans in gaming mode* is already on.
+- 🎮 Gaming? *Postpone automatic scans in gaming mode* is already on.
 
 ## What the app will never do
 

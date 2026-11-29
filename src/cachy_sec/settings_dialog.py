@@ -94,7 +94,7 @@ class SettingsDialog(QDialog):
         self.interval = IntervalEdit(s.interval_minutes, 15, 52 * 7 * 24 * 60)
         self.periodic = self._cb_with("Scan at regular intervals, every", s.scan_periodic, f, self.interval)
         self.update_src = self._cb("Update scanner sources before each scan", s.update_sources_before_scan, f)
-        self.gaming = self._cb("Skip automatic scans in gaming mode (gamemode, gamescope, Steam)", s.skip_in_gaming_mode, f)
+        self.gaming = self._cb("Postpone automatic scans in gaming mode (gamemode, gamescope, Steam)", s.skip_in_gaming_mode, f)
         self.battery = self._cb("Skip automatic scans on battery", s.skip_on_battery, f)
         self.low_prio = self._cb("Run scans with low priority (nice / ionice)", s.low_priority_scans, f)
         self.low_prio.setToolTip("Scanners, their updates and builds run with the lowest CPU and I/O priority, so they do not\n"
@@ -205,7 +205,7 @@ class SettingsDialog(QDialog):
             self.b_interval.setEnabled(s.binary_periodic)
         last = clamd.last_scan_time()
         when_txt = time.strftime("%Y-%m-%d %H:%M", time.localtime(last)) if last else "never"
-        self.b_last = QLabel(f"Last binary scan started: {when_txt}. Automatic binary scans skip gaming mode / battery like the others.")
+        self.b_last = QLabel(f"Last binary scan started: {when_txt}. Automatic binary scans wait in gaming mode and are skipped on battery like the others.")
         self.b_last.setEnabled(False)
         cl.addWidget(self.b_last)
         if clamd_schedule.is_enabled():  # leftover of an earlier version: a systemd timer outside this app

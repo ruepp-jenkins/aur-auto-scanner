@@ -269,17 +269,17 @@ class TourDialog(QDialog):
         row.addWidget(self.periodic)
         row.addWidget(self.interval, 1)
         lay.addLayout(row)
-        lay.addWidget(_text("<hr><p>Automatic scans can be skipped. A skipped scan is not caught up later; the next "
-                            "trigger scans again. Scans you start yourself always run.</p>"))
+        lay.addWidget(_text("<hr><p>Automatic scans can be held back. Scans you start yourself always run.</p>"))
         self.battery = QCheckBox("Skip on battery")
         self.battery.setChecked(self.s.skip_on_battery)
         lay.addWidget(self.battery)
-        self.gaming = QCheckBox("Skip in gaming mode")
+        self.gaming = QCheckBox("Postpone in gaming mode")
         self.gaming.setChecked(self.s.skip_in_gaming_mode)
         lay.addWidget(self.gaming)
         lay.addWidget(_text("<b>Active</b> while a game runs through Steam, Lutris, gamescope or GameMode.<br>"
                             "<b>Not active</b> when only Steam or Lutris is open, and games started in other ways are "
-                            "not noticed.", indent=24))
+                            "not noticed.<br>A postponed scan runs when the game has ended, after 6 hours at the "
+                            "latest. A scan skipped on battery is not caught up.", indent=24))
         lay.addStretch()
 
     def _page_done(self) -> None:

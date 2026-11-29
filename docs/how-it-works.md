@@ -51,6 +51,7 @@ All paths follow the XDG standard; the defaults are shown.
 | `vendor/aur-malware-check/` | `git clone --depth 1` of the scanner |
 | `vendor/ks-aur-scanner/` | clone of `aur-scan` and its Rust build output (`target/`), only if `aur-scan` is not installed from the AUR |
 | `updates/<version>/` and `updates/current` | a verified downloaded update of the app, see [Updates](updates.md) |
+| `deferred-scans.json` | automatic scans that wait for the end of a game: which kind, why and since when |
 | `binary-last-scan`, `binary-last-success` | timestamps of the last ClamAV scan attempt and the last one that ran to a result (used to schedule the next) |
 
 ### Cache – `~/.cache/cachy-security-scanner/`
@@ -85,7 +86,7 @@ The app writes **nothing** outside these places, except what the external tools 
 
 | Source | Why |
 |---|---|
-| `/proc/*/comm` | detect gaming mode (names such as `gamescope`, `reaper`, `SteamLaunch`, `lutris-wrapper`; if `gamemoded` is among them, `gamemoded -s` is asked whether it is in use); only the process *names*, nothing else |
+| `/proc/*/comm`, `/proc/<pid>/cmdline` | detect gaming mode (names such as `gamescope`, `lutris-wrapper`; for processes called `reaper` the arguments are read to see whether it is Steam starting a game; if `gamemoded` runs, `gamemoded -s` is asked whether it is in use); nothing else is read from processes |
 | `/sys/class/power_supply/*` | detect battery operation |
 | output of `pacman -Qm` | list of foreign (AUR) packages with versions for the blocklist and for version binding |
 | `.SRCINFO` next to a scanned PKGBUILD (AUR helper cache, e.g. `~/.cache/yay/<pkg>`, `~/.cache/paru/…`) | the version that was actually scanned |
@@ -193,7 +194,9 @@ install `aur-scan` from the AUR (`aur-scanner`) so it is built and updated by yo
 - **Binary scans** run in the background as one process at a time. A new trigger (package change, start, together with a package scan) **cancels** a running one (SIGTERM to the `clamdscan` client; the history shows it as skipped) and starts a fresh scan, so the newest state is always scanned. There is no minimum time between scans. The interval trigger never cancels, it waits.
 - **Tray icon:** while a package scan or a background binary scan runs, the tray shows the blue app icon; afterwards the colour of the last result returns.
 - **Low priority:** heavy commands are started with `nice`/`ionice` when the setting is on.
-- **Skipped scans:** automatic scans are skipped in gaming mode / on battery (settings). Manual scans never are.
+- **Skipped scans:** automatic scans are held back in gaming mode / on battery (settings). Manual scans never are. A scan
+  held back by gaming mode is caught up when the game has ended, after 6 hours at the latest; one skipped on battery
+  is not.
 - **Failure policy:** a scanner that cannot be set up or run produces an **error entry**; the app never reports "all
   clear" when an enabled scanner did not run.
 

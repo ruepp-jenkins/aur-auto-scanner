@@ -38,7 +38,7 @@ are usable only while the box is ticked. In the table they are listed as separat
 | **Scan at regular intervals** (`scan_periodic`) | on | A scan every *Every* period, counted from the start of the app. |
 | **Every** (`interval_minutes`) | 6 hours | The period, entered as a number plus unit (minutes, hours, days or weeks). Allowed: 15 minutes to 52 weeks. |
 | **Update scanner sources before each scan** (`update_sources_before_scan`) | on | Before a scan the app updates the scanner programs it manages itself: it runs `git pull` on `aur-malware-check` and, if `aur-scan` is not installed from the AUR, switches `ks-aur-scanner` to its newest stable release (rebuilding it when that changed). A broken checkout is deleted and cloned again. This does **not** control the community lists (they have their own schedule) nor the app's own updates. |
-| **Skip automatic scans in gaming mode** (`skip_in_gaming_mode`) | on | Automatic scans are skipped while one of these processes runs: `gamescope` / `gamescope-wl` / `gamescopereaper`, `reaper` / `SteamLaunch` (a game started through Steam), `lutris-wrapper`; or while [GameMode](https://github.com/FeralInteractive/gamemode) is in use (`gamemoded -s` says *active*; the idle daemon alone does not count). An open Steam or Lutris window without a running game does not count, and games started in other ways without GameMode or gamescope are not noticed. A skipped scan is recorded in the history as *skipped* and not caught up later; the next trigger scans again. Manual scans are never skipped. |
+| **Postpone automatic scans in gaming mode** (`skip_in_gaming_mode`) | on | Automatic scans wait while one of these processes runs: `gamescope` / `gamescope-wl` / `gamescopereaper`, Steam's `reaper SteamLaunch …` (a game started through Steam; other programs called `reaper` do not count), `lutris-wrapper`; or while [GameMode](https://github.com/FeralInteractive/gamemode) is in use (`gamemoded -s` says *active*; the idle daemon alone does not count). An open Steam or Lutris window without a running game does not count, and games started in other ways without GameMode or gamescope are not noticed. A postponed scan is recorded in the history as *skipped* and is caught up when the game has ended (checked every minute). Because any program can imitate these processes, a scan waits **6 hours at most**: then it runs although a game still seems to be running. The waiting scans are remembered across restarts. Manual scans are never postponed. |
 | **Skip automatic scans on battery** (`skip_on_battery`) | off | Skips automatic scans while no AC adapter is connected (laptops). Manual scans still run. |
 | **Run scans with low priority** (`low_priority_scans`) | on | Runs the scanners, their `git` updates and the `aur-scan` build with `nice -n 19` (lowest CPU priority) and `ionice -c 2 -n 7` (lowest best-effort I/O priority), so a scan does not slow down your work or a game. Scans may take somewhat longer on a busy machine. If `nice` or `ionice` (util-linux / coreutils) is missing the commands simply run normally. The ClamAV binary scan has its own switch, see [below](#binary-scan-with-clamav). |
 | **Also notify when nothing was found** (`notify_when_clean`) | off | Automatic scans only notify you about new or changed findings and about errors. With this on, a clean automatic scan shows a short notification too. Manual scans (*Check for compromised packages now*) always report their result, clean or not. |
@@ -173,14 +173,14 @@ definitions are updated by `clamav-freshclam`).
 - **Automatically** (the options below, all off by default): the scan runs in the **background** without a window. The
   same log goes to the history; a notification appears when threats are found or the scan could not run (and, with
   *Also notify when nothing was found*, when it finished clean). Threats also turn the tray icon red. Automatic binary scans
-  honour *Skip automatic scans in gaming mode / on battery*.
+  honour *Postpone automatic scans in gaming mode* and *Skip automatic scans on battery*.
 
 | Setting (key) | Default | What it does |
 |---|---|---|
 | **Paths to scan** (`binary_scan_paths`, in *Paths and options…*) | `/usr/bin`, `/usr/local/bin`, `~/.local/bin`, `/var/lib/flatpak/exports/bin` | One path per line; `~` is expanded, paths that do not exist are skipped. These are the usual places for programs installed by pacman, AUR helpers and Flatpak. `/usr/lib` and `/opt` are not scanned by default: they are large and would make the scan slow. Programs that packages (also from the AUR) install there are therefore **not** covered; add the paths you want. |
 | **Scan binaries at start** (`binary_on_start`) | off | A binary scan after the app started (after the *Delay after start*). |
 | **Scan binaries after package installs/updates** (`binary_after_pkg_changes`) | off | A binary scan after package changes, with the same wait as the package scan. Needs the pacman hook. |
-| **Scan binaries together with every AUR package scan** (`binary_with_aur_scans`) | off | Starts a binary scan whenever a package scan has finished (not for skipped scans), whatever triggered it. A binary scan that is still running is cancelled and restarted, so the newest state is always scanned. When **you** start the package scan from the tray menu, the binary scan always follows, even in gaming mode. |
+| **Scan binaries together with every AUR package scan** (`binary_with_aur_scans`) | off | Starts a binary scan whenever a package scan has finished (not for skipped or postponed scans), whatever triggered it. A binary scan that is still running is cancelled and restarted, so the newest state is always scanned. When **you** start the package scan from the tray menu, the binary scan always follows, even in gaming mode. |
 | **Scan binaries at regular intervals** (`binary_periodic`) | off | A binary scan when *Every* has passed since the last binary scan. The time of the last **successful** scan is remembered across restarts (checked every 10 minutes, the first time shortly after the start delay), so a weekly scan also happens if you restart often, and it catches up after the computer was off. A scan that failed (for example `clamd` not running) does not count: it is retried after an hour, and the same failure is notified only once. |
 | **Every** (`binary_interval_minutes`) | 1 week | Number plus unit (minutes, hours, days or weeks). Allowed: 1 hour to 52 weeks. |
 | **Run binary scans with low priority** (`binary_low_priority`) | on | Runs the `clamdscan` client with `nice -n 19` and `ionice -c 2 -n 7`. The scanning itself is done by the `clamd` daemon, which has the priority of its own service: set `Nice=` / `IOSchedulingClass=` with `systemctl edit clamav-daemon` to make it gentler as well. |
@@ -216,6 +216,7 @@ The dialog scrolls and never grows taller than your screen; **Show welcome tour*
 | Fetched AUR packages (`aur_scan_fetch_missing`) | `~/.cache/cachy-security-scanner/aur/` |
 | Autostart entry | `~/.config/autostart/cachy-security-scanner.desktop` |
 | Old ClamAV timer (earlier versions only) | `~/.config/systemd/user/cachy-sec-clamd.{service,timer}` |
+| Automatic scans waiting for the end of a game | `~/.local/share/cachy-security-scanner/deferred-scans.json` |
 | Time of the last binary scan attempt / success | `~/.local/share/cachy-security-scanner/binary-last-scan`, `…/binary-last-success` |
 | Single-instance lock | `$XDG_RUNTIME_DIR/cachy-security-scanner.lock` |
 
@@ -224,7 +225,7 @@ Only one instance of the app runs per login session; starting it again just says
 ## Recipes
 
 - **Only check when I decide:** switch off *Scan at start*, *Scan after package installs/updates* and *Scan at regular intervals*. Use the tray menu entries; nothing runs on its own.
-- **Quiet while gaming, check otherwise:** keep *Skip automatic scans in gaming mode* on (default); the skipped scans show as *skipped* in the history.
+- **Quiet while gaming, check otherwise:** keep *Postpone automatic scans in gaming mode* on (default); the postponed scans show as *skipped* in the history and run after the game.
 - **Check after every install, nothing else:** *Scan after package installs/updates* on, the other two off.
 - **Get fewer false positives from aur-scan:** keep the community false-positive list on, accept single entries with **Ignore**, and
   add rule codes you never want to see to *findings to ignore*.

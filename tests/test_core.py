@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cachy_sec import engine, scheduler, updater  # noqa: E402
 from cachy_sec.scanners import aur_malware_check as amc  # noqa: E402
-from cachy_sec import blocklist, fetch_missing, gaming, signedlist  # noqa: E402
+from cachy_sec import blocklist, deferred, fetch_missing, gaming, signedlist  # noqa: E402
 from cachy_sec.scanners.aur_scan import AurScan  # noqa: E402
 from cachy_sec.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from cachy_sec.settings import Settings  # noqa: E402
@@ -702,13 +702,14 @@ class FetchMissingTest(unittest.TestCase):
 
 
 class GamingTest(unittest.TestCase):
-    def _proc(self, *names):
+    def _proc(self, *names, cmdline=()):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for pid, name in enumerate(names, 100):
             d = Path(tmp.name) / str(pid)
             d.mkdir()
             (d / "comm").write_text(name + "\n")
+            (d / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in cmdline))
         return Path(tmp.name)
 
     def test_idle_gamemode_daemon_is_not_gaming(self):
@@ -721,9 +722,50 @@ class GamingTest(unittest.TestCase):
 
     def test_game_processes_count_without_asking_gamemode(self):
         with mock.patch("cachy_sec.gaming.run") as run:
-            self.assertTrue(gaming.gaming_active(self._proc("reaper")))
+            self.assertTrue(gaming.gaming_active(self._proc("gamescope")))
+            game = self._proc("reaper", cmdline=("/steam/reaper", "SteamLaunch", "AppId=620", "--", "game"))
+            self.assertTrue(gaming.gaming_active(game))
+            # the REAPER audio workstation is not a game
+            self.assertFalse(gaming.gaming_active(self._proc("reaper", cmdline=("/opt/REAPER/reaper", "song.rpp"))))
             self.assertFalse(gaming.gaming_active(self._proc("steam", "bash")))
             run.assert_not_called()
+
+
+class DeferredTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_waiting_scans_survive_a_restart_and_the_limit_counts_from_the_first(self):
+        with mock.patch("cachy_sec.deferred.time.time", return_value=1000.0):
+            deferred.Deferred().add(deferred.PACKAGES, "package change")
+        later = deferred.Deferred()
+        with mock.patch("cachy_sec.deferred.time.time", return_value=1000.0 + deferred.MAX_WAIT_S - 1):
+            later.add(deferred.PACKAGES, "interval")  # does not restart the clock
+            self.assertFalse(later.overdue(deferred.PACKAGES))
+        self.assertEqual(later.triggers(deferred.PACKAGES), ["package change", "interval"])
+        for now in (1000.0 + deferred.MAX_WAIT_S, 10.0):  # waited long enough; clock set back
+            with mock.patch("cachy_sec.deferred.time.time", return_value=now):
+                self.assertTrue(later.overdue(deferred.PACKAGES), now)
+        later.drop(deferred.PACKAGES)
+        self.assertEqual(deferred.Deferred().items, {})
+
+    def test_broken_file_means_nothing_is_waiting(self):
+        d = deferred.Deferred()
+        d.add(deferred.BINARIES, "startup")
+        for text in ("nonsense", "[]", '{"binaries": 3}', "null"):
+            deferred._path().write_text(text)
+            self.assertEqual(deferred.Deferred().items, {}, text)
+
+    def test_only_gaming_can_be_overridden(self):
+        s = Settings(skip_on_battery=True)
+        with mock.patch("cachy_sec.gaming.gaming_active", return_value=True), \
+             mock.patch("cachy_sec.gaming.on_battery", return_value=True):
+            self.assertEqual(engine.skip_reason(s, manual=False), engine.GAMING)
+            self.assertEqual(engine.skip_reason(s, manual=False, ignore_gaming=True), "running on battery")
 
 
 class IconsTest(unittest.TestCase):

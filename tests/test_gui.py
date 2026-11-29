@@ -84,6 +84,34 @@ class GuiTest(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
         self.addCleanup(self.tmp.cleanup)
 
+    def test_scan_postponed_by_gaming_is_caught_up(self):
+        tray = self._tray()
+        gaming = mock.patch("cachy_sec.gaming.gaming_active", return_value=True)
+        gaming.start()
+        tray.scan(manual=False, trigger="package change")
+        pump(lambda: not tray.busy)
+        self.assertEqual(self.ran, [])
+        self.assertEqual(tray.deferred.triggers("packages"), ["package change"])
+        tray._run_deferred()  # still playing: it keeps waiting
+        self.assertFalse(tray.busy)
+        gaming.stop()
+        with mock.patch("cachy_sec.gaming.gaming_active", return_value=False):
+            tray._run_deferred()
+            pump(lambda: not tray.busy and not tray.deferred.items)
+        self.assertIn("aur_malware_check", self.ran)
+        self.assertEqual(tray.deferred.items, {})
+
+    def test_scan_runs_during_a_game_after_the_limit(self):
+        tray = self._tray()
+        with mock.patch("cachy_sec.gaming.gaming_active", return_value=True):
+            tray.scan(manual=False, trigger="package change")
+            pump(lambda: not tray.busy)
+            tray.deferred.items["packages"]["since"] -= appmod.deferred.MAX_WAIT_S
+            tray._run_deferred()
+            pump(lambda: not tray.busy and not tray.deferred.items)
+        self.assertIn("aur_malware_check", self.ran)
+        self.assertEqual(tray.deferred.items, {})
+
     def _tray(self, tour: bool = False):
         if not tour:  # most tests are about an installation whose welcome tour is long done
             s = st.Settings.load()
@@ -382,7 +410,7 @@ class GuiTest(unittest.TestCase):
             cancel.assert_not_called()
             tray.auto_binary_scan("package change")  # an event trigger cancels it
             cancel.assert_called_once()
-            self.assertEqual(tray._binary_next, ("package change", False))
+            self.assertEqual(tray._binary_next, ("package change", False, False))
             tray._binary_finished("cancelled", "cancelled")  # the cancelled scan ends -> the new one starts
             self.assertTrue(tray.binary_busy)
             pump(lambda: bool(started))

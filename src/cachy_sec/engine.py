@@ -19,12 +19,16 @@ def enabled_scanners(s: Settings) -> list[Scanner]:
     return [make() for on, make in pairs if on]
 
 
-def skip_reason(s: Settings, *, manual: bool) -> str | None:
-    """Why an automatic scan must not run now; manual scans are never skipped."""
+GAMING = "gaming mode active"
+
+
+def skip_reason(s: Settings, *, manual: bool, ignore_gaming: bool = False) -> str | None:
+    """Why an automatic scan must not run now; manual scans are never skipped. `ignore_gaming`: the scan has waited
+    for the end of a game as long as it may (see deferred.py)."""
     if manual:
         return None
-    if s.skip_in_gaming_mode and gaming.gaming_active():
-        return "gaming mode active"
+    if not ignore_gaming and s.skip_in_gaming_mode and gaming.gaming_active():
+        return GAMING
     if s.skip_on_battery and gaming.on_battery():
         return "running on battery"
     return None
@@ -70,7 +74,8 @@ class Report:
 
     def summary(self) -> str:
         if self.skipped:
-            return f"Scan skipped: {self.skipped}"
+            later = " – it is caught up later" if self.skipped == GAMING else ""
+            return f"Scan skipped: {self.skipped}{later}"
         if not self.results:
             return "No AUR scanner enabled. Enable one in Settings."
         if self.findings:
@@ -138,8 +143,8 @@ def refresh_all_lists() -> dict[str, tuple[bool, str]]:
     return out
 
 
-def run_scan(s: Settings, *, manual: bool = False) -> Report:
-    reason = skip_reason(s, manual=manual)
+def run_scan(s: Settings, *, manual: bool = False, ignore_gaming: bool = False) -> Report:
+    reason = skip_reason(s, manual=manual, ignore_gaming=ignore_gaming)
     if reason:
         return Report([], skipped=reason)
     set_low_priority(s.low_priority_scans)

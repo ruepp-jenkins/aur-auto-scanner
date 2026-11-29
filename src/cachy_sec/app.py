@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 import time
 
-from . import (about, autostart, engine, helpers, history, icons, ignores, notify, remove, report as reports, scheduler,
+from . import (about, autostart, deferred, engine, helpers, history, icons, ignores, notify, remove, report as reports, scheduler,
                singleton, updater)
 from .scanners import clamd
 from .scanners.base import ERROR, USABLE, ScanResult
@@ -27,6 +27,7 @@ from .tour_dialog import TourDialog
 TRIGGER = Path("/var/lib/cachy-security-scanner/trigger")  # touched by the pacman hook
 RESTART_POLL_MS = 5_000
 LISTS_POLL_MS = 10 * 60_000  # how often the age of the community lists is checked
+DEFERRED_POLL_MS = 60_000  # how often a scan that waits for the end of a game looks whether it may run
 
 
 class _Job(QRunnable):
@@ -111,7 +112,9 @@ class Tray(QObject):
         self.settings = Settings.load()
         self.busy = False
         self.binary_busy = False
-        self._binary_next: tuple[str, bool] | None = None  # trigger that arrived while a binary scan ran
+        self._binary_next: tuple[str, bool, bool] | None = None  # (trigger, manual, ignore_gaming) during a binary scan
+        self.deferred = deferred.Deferred()  # automatic scans that wait for the end of a game
+        self._scan_trigger, self._scan_ignores_gaming = "", False  # of the package scan that runs
         self._last_binary_error = ""
         self.rescan_pending = False
         self._unsaved = False  # True while the last settings save failed
@@ -211,6 +214,9 @@ class Tray(QObject):
         self.lists_timer = QTimer(self)
         self.lists_timer.timeout.connect(lambda: self.refresh_lists(False))
         self.lists_timer.start(LISTS_POLL_MS)
+        self.deferred_timer = QTimer(self)
+        self.deferred_timer.timeout.connect(self._run_deferred)
+        self.deferred_timer.start(DEFERRED_POLL_MS)
         QTimer.singleShot(3000, lambda: self.refresh_lists(scheduler.scan_at_startup(self.settings)
                                                            or scheduler.binary_at_startup(self.settings), force=True))
 
@@ -261,9 +267,10 @@ class Tray(QObject):
         if scheduler.binary_due(self.settings, clamd.seconds_since_last_success(), clamd.seconds_since_last_scan()):
             self.auto_binary_scan("interval", periodic=True)
 
-    def auto_binary_scan(self, trigger: str, periodic: bool = False, manual: bool = False) -> None:
+    def auto_binary_scan(self, trigger: str, periodic: bool = False, manual: bool = False,
+                         ignore_gaming: bool = False) -> None:
         """Scheduled binary scan in the background; the log goes to the history. Respects the gaming/battery skips
-        (not when `manual`: the user asked for the package scan that triggers this one). There is no limit on how often
+        (not when `manual`: the user asked for the package scan that triggers this one); gaming only postpones it. There is no limit on how often
         it runs: a package installed right after a scan must be scanned, too. If a scan is still running, an event
         trigger (package change, start, with a package scan) cancels it and starts a fresh one; the interval trigger
         just waits for it."""
@@ -273,13 +280,17 @@ class Tray(QObject):
             return
         if not clamd.available():
             return
-        if engine.skip_reason(s, manual=manual):
+        reason = engine.skip_reason(s, manual=manual, ignore_gaming=ignore_gaming)
+        if reason:
+            if reason == engine.GAMING:
+                self.deferred.add(deferred.BINARIES, trigger)
             return
         if self.binary_busy:
             if not periodic:
-                self._binary_next = (trigger, manual)
+                self._binary_next = (trigger, manual, ignore_gaming)
                 clamd.cancel_background()  # if it cannot be cancelled (just ending), the new one starts when it ends
             return
+        self.deferred.drop(deferred.BINARIES)  # this scan covers whatever waited
         self.binary_busy = True
         self._refresh_tray()
         paths, low = list(s.binary_scan_paths), s.binary_low_priority
@@ -301,7 +312,7 @@ class Tray(QObject):
         if nxt:  # a newer trigger arrived while this scan ran: its result is outdated, scan again
             if state != "cancelled":  # it was finishing anyway; still report what it found
                 self._report_binary(state, msg)
-            self.auto_binary_scan(nxt[0], manual=nxt[1])
+            self.auto_binary_scan(nxt[0], manual=nxt[1], ignore_gaming=nxt[2])
             self._refresh_tray()  # the new scan may not have started (skip rules)
             return
         self._report_binary(state, msg)
@@ -432,7 +443,33 @@ class Tray(QObject):
         if TRIGGER.exists() and str(TRIGGER) not in self.watcher.files():
             self.watcher.addPath(str(TRIGGER))
 
-    def scan(self, manual: bool, trigger: str = "manual") -> None:
+    def _run_deferred(self) -> None:
+        """Run what waited for the end of a game: as soon as nothing speaks against it, or although a game still seems
+        to run once it has waited deferred.MAX_WAIT_S. Other reasons to wait (battery) still apply."""
+        if self._holding or not self.deferred.items:
+            return
+        self._reload_settings()
+        s = self.settings
+        for kind, busy, wanted, start in (
+                (deferred.PACKAGES, lambda: self.busy,
+                 {"package change": s.scan_after_pkg_changes, "startup": s.scan_on_start, "interval": s.scan_periodic},
+                 lambda t, late: self.scan(manual=False, trigger=t, ignore_gaming=late)),
+                (deferred.BINARIES, lambda: self.binary_busy,
+                 {"package change": s.binary_after_pkg_changes, "startup": s.binary_on_start,
+                  "interval": s.binary_periodic, "with package scan": s.binary_with_aur_scans},
+                 lambda t, late: self.auto_binary_scan(t, periodic=t == "interval", ignore_gaming=late))):
+            waiting = self.deferred.triggers(kind)
+            if not waiting:
+                continue
+            trigger = next((t for t, on in wanted.items() if on and t in waiting), None)
+            if trigger is None:  # switched off meanwhile
+                self.deferred.drop(kind)
+                continue
+            late = self.deferred.overdue(kind)
+            if not busy() and not engine.skip_reason(s, manual=False, ignore_gaming=late):
+                start(trigger, late)
+
+    def scan(self, manual: bool, trigger: str = "manual", ignore_gaming: bool = False) -> None:
         if self._holding and not manual:
             self._held_scans.add(trigger)
             return
@@ -443,13 +480,14 @@ class Tray(QObject):
                 self.rescan_pending = True  # packages changed mid-scan: scan again afterwards instead of dropping it
             return
         self.busy = True
+        self._scan_trigger, self._scan_ignores_gaming = trigger, ignore_gaming
         self._refresh_tray()
         self._reload_settings()
         s = self.settings
 
         def job():
             started = time.time()
-            report = engine.run_scan(s, manual=manual)
+            report = engine.run_scan(s, manual=manual, ignore_gaming=ignore_gaming)
             history.record(report, trigger, started, time.time() - started, s.history_keep)
             return report, manual
 
@@ -469,10 +507,13 @@ class Tray(QObject):
     def _finished(self, report: engine.Report, manual: bool) -> None:
         self.busy = False
         self.last_report = report
+        if report.skipped == engine.GAMING:
+            self.deferred.add(deferred.PACKAGES, self._scan_trigger)
         if not report.skipped:
+            self.deferred.drop(deferred.PACKAGES)  # this scan covers whatever waited
             self._refresh_report_info()  # a scan may have updated scanners and lists
             if self.settings.binary_with_aur_scans:
-                self.auto_binary_scan("with package scan", manual=manual)
+                self.auto_binary_scan("with package scan", manual=manual, ignore_gaming=self._scan_ignores_gaming)
         if self.rescan_pending:
             self.rescan_pending = False
             if scheduler.anything_after_pkg_change(self.settings):  # same wait as any package-change scan

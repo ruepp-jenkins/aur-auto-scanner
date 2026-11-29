@@ -9,8 +9,8 @@ to know exactly what happens, in what order, with which commands.
 
 ```mermaid
 flowchart TD
-    A["scan triggered<br/>(start · package change · interval · click)"] --> B{"skip?<br/>gaming / battery<br/>(automatic scans only)"}
-    B -- yes --> S["history entry: skipped"]
+    A["scan triggered<br/>(start · package change · interval · click)"] --> B{"hold back?<br/>gaming / battery<br/>(automatic scans only)"}
+    B -- yes --> S["history entry: skipped<br/>(gaming: caught up later, 6 h at most)"]
     B -- no --> C["for each ENABLED scanner, in this order:<br/>1 aur-malware-check · 2 aur-scan · 3 blocklist"]
     C --> D{"setting<br/>'Update scanner sources'?"}
     D -- on --> E["update(): clone / health check / pull / build"]

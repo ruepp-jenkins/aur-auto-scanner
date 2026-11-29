@@ -18,7 +18,7 @@ Good to know:
 
 - With several scanners the **worst finding wins**: warning + critical = red; a warning together with a scanner that
   could not run = orange (the finding matters more than the error).
-- A scan that was **skipped** (gaming mode, battery) does *not* change the icon, so an earlier finding stays visible.
+- A scan that was **skipped** (battery) or postponed (gaming mode) does *not* change the icon, so an earlier finding stays visible.
 - A threat found by a [ClamAV binary scan](setup-clamav.md) turns the icon red as well, until the next package scan.
 - The tooltip (hover) shows the summary of the last scan.
 
@@ -51,7 +51,7 @@ Quit
 
 | Entry | What it does |
 |---|---|
-| **Check for compromised packages now** | runs a package scan right away (all enabled scanners). Never skipped by gaming mode; always reports its result, also when clean |
+| **Check for compromised packages now** | runs a package scan right away (all enabled scanners). Never held back by gaming mode; always reports its result, also when clean |
 | **Scan binaries with ClamAV (clamd)** | opens a terminal window with a live `clamdscan` of your configured paths. Greyed out if `clamdscan` is not installed (see [Set up ClamAV](setup-clamav.md)) |
 | **Scan history…** | opens the [scan history](scan-history.md). Only one history window exists at a time |
 | **Check for app updates** | manual update check. With automatic updates switched off it only *asks* before installing, see [Updates](updates.md) |
