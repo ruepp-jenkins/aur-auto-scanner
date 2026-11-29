@@ -60,7 +60,7 @@ Note: the scanners are third-party code that is downloaded from GitHub and run a
 | **Tray menu**<br>![Tray menu](docs/screenshots/tray-menu.png) | **Notification**<br>![Notification when something is found](docs/screenshots/notification.png) |
 | **Findings window**<br>![Findings window](docs/screenshots/findings.png) | **With details**<br>![Findings window with details](docs/screenshots/findings-details.png) |
 
-_The tray menu and the findings window show made-up example data (KDE Breeze Dark, without window title bars); the notification is from an earlier version and looks like your desktop's notifications._
+_The tray menu and the findings window show made-up example data (KDE Breeze Dark, without window title bars); the notification is from an earlier version (title updated to the new name) and looks like your desktop's notifications._
 
 ## Install (CachyOS / Arch)
 
