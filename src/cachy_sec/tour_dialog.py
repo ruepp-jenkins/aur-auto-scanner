@@ -12,7 +12,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from . import icons, updater
+from . import fetch_confirm, icons, updater
 from .scanners import clamd
 from .settings import WEEK_MINUTES, Settings
 from .settings_dialog import IntervalEdit
@@ -235,6 +235,7 @@ class TourDialog(QDialog):
                             "noted in the scan log.", indent=24))
         self.fetch_missing = QCheckBox("Download missing AUR packages (for aur-scan)")
         self.fetch_missing.setChecked(self.s.aur_scan_fetch_missing)
+        fetch_confirm.guard(self.fetch_missing)
         lay.addWidget(self.fetch_missing)
         lay.addWidget(_text("<b>Why:</b> aur-scan can only check packages whose build files are still in your AUR "
                             "helper's cache. All others are <b>not scanned</b>. With this option the app downloads and "

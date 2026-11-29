@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from . import blocklist, clamd_schedule, engine, fplist, icons, ignores, scanopts, updater
+from . import blocklist, clamd_schedule, engine, fetch_confirm, fplist, icons, ignores, scanopts, updater
 from .options_dialog import OptionsDialog
 from .scanners import clamd
 from .scanners.aur_malware_check import AurMalwareCheck
@@ -132,6 +132,7 @@ class SettingsDialog(QDialog):
                                 "makepkg runs the PKGBUILD as a script: this happens in a sandbox (bubblewrap) without access\n"
                                 "to your home, and not at all if the repository files already show a critical finding.\n"
                                 "Can download a lot. Off by default.")
+        fetch_confirm.guard(self.b_fetch)
         fp_col.addWidget(self.b_fetch)
         bl.addLayout(fp_col)
         self.b_scan.toggled.connect(self.b_fetch.setEnabled)

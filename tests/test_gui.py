@@ -112,6 +112,26 @@ class GuiTest(unittest.TestCase):
         self.assertIn("aur_malware_check", self.ran)
         self.assertEqual(tray.deferred.items, {})
 
+    def test_downloading_missing_packages_asks_first(self):
+        from cachy_sec import fetch_confirm
+        from cachy_sec.tour_dialog import TourDialog
+        s = st.Settings(use_aur_scan=True)
+        for box_of in (lambda: self._track(SettingsDialog(s)).b_fetch,
+                       lambda: self._track(TourDialog(s)).fetch_missing):
+            box = box_of()
+            with mock.patch.object(fetch_confirm, "confirm", return_value=False) as ask:
+                box.click()
+                self.assertFalse(box.isChecked())
+                ask.assert_called_once()
+            with mock.patch.object(fetch_confirm, "confirm", return_value=True) as ask:
+                box.click()
+                self.assertTrue(box.isChecked())
+                box.click()  # switching it off needs no question
+                self.assertFalse(box.isChecked())
+                ask.assert_called_once()
+        self.assertIn("prepare()", fetch_confirm.text())
+        self.assertIn("scanner-lifecycle.md#-packages", fetch_confirm.text())
+
     def _tray(self, tour: bool = False):
         if not tour:  # most tests are about an installation whose welcome tour is long done
             s = st.Settings.load()

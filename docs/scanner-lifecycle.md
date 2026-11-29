@@ -139,7 +139,7 @@ at app start, before every scan and hourly whether they changed, and downloads t
 
 `aur-scan` reads the cache of your AUR helper and skips installed packages that are not there (for example installed on
 another machine, with a different helper, or after the cache was emptied). The setting
-[`aur_scan_fetch_missing`](settings.md#aur-scanners) (off by default) closes that gap:
+[`aur_scan_fetch_missing`](settings.md#aur-scanners) (off by default; ticking it first asks you to confirm) closes that gap:
 
 1. The app clones the package's AUR repository to `~/.cache/cachy-security-scanner/aur/repo/` and picks the commit whose
    version equals the installed one. If the history has none (usual for `-git` packages), it takes the newest and the
