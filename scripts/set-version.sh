@@ -13,6 +13,8 @@ c=""
 c="${c:-${GITHUB_SHA:-}}"
 if printf '%s\n' "$c" | grep -Eq '^[0-9a-f]{40}$'; then
   sed -i "s/^__commit__ = \"[0-9a-f]*\"/__commit__ = \"$c\"/" src/aur_auto_scanner/__init__.py
+  # the PKGBUILD of a release names the commit, not the tag: a tag can be moved, a commit cannot
+  [ ! -f PKGBUILD ] || sed -i -E "s/#(tag=v[^\"]*|commit=[0-9a-f]+)\"/#commit=$c\"/" PKGBUILD
 fi
 grep -q "^__version__ = \"$v\"" src/aur_auto_scanner/__init__.py
 grep -q "^version = \"$v\"" pyproject.toml

@@ -9,7 +9,7 @@
    repository secret `RELEASE_SIGNING_KEY`. Keep the private key safe: if it is lost or leaked, installed versions
    cannot be moved to a new key without a manual reinstall.
 2. **Nothing to bump in the code.** The version comes from the release tag. The workflow stamps it into
-   `src/aur_auto_scanner/__init__.py`, `pyproject.toml` and `PKGBUILD` with `scripts/set-version.sh` (the files in git stay at `0.0.0`). The script also stamps the commit shown in the *About* window.
+   `src/aur_auto_scanner/__init__.py`, `pyproject.toml` and `PKGBUILD` with `scripts/set-version.sh` (the files in git stay at `0.0.0`). The script also stamps the commit shown in the *About* window and puts the same commit into the `source` of the release `PKGBUILD` (`#commit=…` instead of `#tag=v…`): a tag can be moved, a commit cannot. The file in git keeps the tag, so it still builds without the release workflow.
 3. **Create a GitHub release** tagged `vX.Y.Z` (the tag must point to a commit that contains the current workflows).
    `.github/workflows/release.yml` builds the package, installs it in an Arch container, builds the tray and its windows
    there (`scripts/smoke-installed.py`) and starts it, signs it in a

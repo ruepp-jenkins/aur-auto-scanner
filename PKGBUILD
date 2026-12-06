@@ -14,8 +14,8 @@ depends=('python' 'git' 'openssh' 'pyside6' 'libnotify' 'pacman' 'sudo'
 makedepends=('git')
 optdepends=('aur-scanner: prebuilt aur-scan from the AUR; used instead of building it'
             'clamav: binary scans via clamdscan, on request or scheduled (clamd must be running)')
-source=("$pkgname::git+$url.git#tag=v$pkgver")
-sha256sums=('SKIP')  # git source pinned to a release tag
+source=("$pkgname::git+https://github.com/ruepp-jenkins/aur-auto-scanner.git#tag=v$pkgver")
+sha256sums=('SKIP')  # git source: the release tag here (the URL is written out, a variable makes aur-scan report an unusual host), stamped to the commit of the release by set-version.sh
 
 build() {
   cd "$srcdir/$pkgname"

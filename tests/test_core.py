@@ -563,7 +563,7 @@ class ReleaseStampTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / "src" / "aur_auto_scanner").mkdir(parents=True)
             (Path(t) / "scripts").mkdir()
-            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml"):
+            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml", "PKGBUILD"):
                 shutil.copy(root / name, Path(t) / name)
             sha = "0123456789abcdef0123456789abcdef01234567"
             subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True,
@@ -571,6 +571,24 @@ class ReleaseStampTest(unittest.TestCase):
             text = (Path(t) / "src" / "aur_auto_scanner" / "__init__.py").read_text()
             self.assertIn('__version__ = "1.2.3"', text)
             self.assertIn(f'__commit__ = "{sha}"', text)
+            pkgbuild = (Path(t) / "PKGBUILD").read_text()
+            self.assertIn(f'#commit={sha}")', pkgbuild)
+            self.assertNotIn("#tag=", pkgbuild)
+            self.assertIn("pkgver=1.2.3", pkgbuild)
+            subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True,
+                           env=dict(os.environ, GITHUB_SHA="f" * 40))  # stamping again replaces the commit
+            self.assertIn(f'#commit={"f" * 40}")', (Path(t) / "PKGBUILD").read_text())
+
+    def test_without_a_commit_the_tag_stays(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "src" / "aur_auto_scanner").mkdir(parents=True)
+            (Path(t) / "scripts").mkdir()
+            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml", "PKGBUILD"):
+                shutil.copy(root / name, Path(t) / name)
+            env = {k: v for k, v in os.environ.items() if k != "GITHUB_SHA"}
+            subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True, env=env)
+            self.assertIn("#tag=v$pkgver", (Path(t) / "PKGBUILD").read_text())
 
 
 class FetchMissingTest(unittest.TestCase):
