@@ -79,8 +79,8 @@ places. Then you answer:
 
 Things to know:
 
-- **Expect findings.** A tool that starts programs, creates a timer for ClamAV and sets up autostart uses the patterns a
-  scanner looks for, so the report of this app is usually not empty. It is a second pair of eyes for you, not a verdict.
+- **Expect findings.** A tool that creates a timer for ClamAV and a pacman hook that runs after every package change
+  uses the patterns a scanner looks for, so the report of this app is usually not empty. It is a second pair of eyes for you, not a verdict.
 - **Only aur-scan.** `aur-malware-check` checks the system for known campaigns and cannot look into a folder; the report
   says that it was not used.
 - **Without aur-scan** (not installed or built yet) the report says so and you still decide; the unpacked folder can be

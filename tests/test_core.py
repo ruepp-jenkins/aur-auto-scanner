@@ -557,6 +557,20 @@ class AboutPathsTest(unittest.TestCase):
         self.assertNotIn("Additional indicator file", unknown)
 
 
+class AutostartDefaultTest(unittest.TestCase):
+    def test_a_new_installation_does_not_start_at_login_but_a_saved_choice_stays(self):
+        from aur_auto_scanner import settings as st
+        self.assertFalse(st.Settings().autostart)
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "settings.json"
+            path.write_text('{"schema": 12, "autostart": true}')
+            self.assertTrue(st.Settings.load(path).autostart)  # earlier installations keep what they had
+
+    def test_the_package_ships_no_autostart_entry(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertNotIn("xdg/autostart", (root / "PKGBUILD").read_text())
+
+
 class ReleaseStampTest(unittest.TestCase):
     def test_set_version_stamps_version_and_commit(self):
         root = Path(__file__).resolve().parents[1]

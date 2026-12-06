@@ -79,7 +79,7 @@ All paths follow the XDG standard; the defaults are shown.
 | `/usr/share/libalpm/hooks/aur-auto-scanner.hook` | the [pacman hook](setup-requirements.md#-the-pacman-hook) |
 | `/usr/lib/tmpfiles.d/aur-auto-scanner.conf` | creates `/var/lib/aur-auto-scanner/` and the trigger file |
 | `/var/lib/aur-auto-scanner/trigger` | empty file whose modification time the hook updates |
-| `/etc/xdg/autostart/aur-auto-scanner.desktop`, `/usr/share/applications/…`, `/usr/share/icons/hicolor/scalable/apps/…` | autostart entry, menu entry, icon |
+| `/usr/share/applications/…`, `/usr/share/icons/hicolor/scalable/apps/…` | menu entry, icon (the package ships no autostart entry; the app writes one in your home folder only if you choose it) |
 | `/usr/share/licenses/aur-auto-scanner/LICENSE` | license |
 
 The app writes **nothing** outside these places, except what the external tools do on their own (below). *Reset

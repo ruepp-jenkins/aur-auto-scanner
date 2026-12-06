@@ -283,6 +283,12 @@ class TourDialog(QDialog):
                             "<b>Not active</b> when only Steam or Lutris is open, and games started in other ways are "
                             "not noticed.<br>A postponed scan runs when the game has ended, after 6 hours at the "
                             "latest. A scan skipped on battery is not caught up.", indent=24))
+        lay.addWidget(_text("<hr>"))
+        self.autostart = QCheckBox("Start the app at login")
+        self.autostart.setChecked(self.s.autostart)
+        lay.addWidget(self.autostart)
+        lay.addWidget(_text("Nothing starts by itself after the installation. Without this, nothing is scanned after a "
+                            "restart until you start the app yourself.", indent=24))
         lay.addStretch()
 
     def _page_done(self) -> None:
@@ -306,7 +312,8 @@ class TourDialog(QDialog):
         none = "<p><b>Without a scanner the app cannot find anything.</b></p>" if not scanners else ""
         return (f"<p><b>Package scanners:</b> {', '.join(scanners) or 'none'}<br>"
                 f"<b>Automatic package scans:</b> {', '.join(when) or 'none, only on request'}<br>"
-                f"<b>Binary scan (ClamAV):</b> {binaries}</p>{none}")
+                f"<b>Binary scan (ClamAV):</b> {binaries}<br>"
+                f"<b>Start at login:</b> {'yes' if s.autostart else 'no, start the app yourself'}</p>{none}")
 
     def recommend(self, which: str) -> None:
         """Show what the recommendation changes; apply it only when the user agrees."""
@@ -369,5 +376,6 @@ class TourDialog(QDialog):
         s.interval_minutes = self.interval.minutes()
         s.skip_on_battery = self.battery.isChecked()
         s.skip_in_gaming_mode = self.gaming.isChecked()
+        s.autostart = self.autostart.isChecked()
         s.validate()
         return s

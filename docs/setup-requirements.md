@@ -114,6 +114,7 @@ folder `/var/lib/aur-auto-scanner/` is created by `systemd-tmpfiles` from
 
 ## 🚦 Autostart
 
-The package ships `/etc/xdg/autostart/aur-auto-scanner.desktop`. The setting *Start automatically at login* writes
-`~/.config/autostart/aur-auto-scanner.desktop` (or, to turn it off, an override with `Hidden=true`). The app waits up
-to a minute for the tray to appear after login.
+The package does not start the app at login. Turn it on in the welcome tour or with the setting *Start automatically at login*, which writes
+`~/.config/autostart/aur-auto-scanner.desktop`. The app waits up to a minute for the tray to appear after login.
+Installations that had it on keep it; older packages shipped a system-wide entry, which turning it off overrides with
+`Hidden=true`.

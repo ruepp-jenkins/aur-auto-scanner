@@ -13,8 +13,8 @@
    ```
 
    pacman installs the dependencies (`python`, `pyside6`, `git`, `openssh`, `libnotify`, `bubblewrap`, `rust`, …) on its own.
-4. Start **AUR Auto Scanner** from the application menu. From the next login on it starts by itself
-   (see [autostart](settings.md#general)).
+4. Start **AUR Auto Scanner** from the application menu. The welcome tour asks whether it should start at login;
+   the installation does not set that up by itself (see [autostart](settings.md#general)).
 
 > 💡 No `.pkg.tar.zst` in a release? Download the `PKGBUILD` of that release into an empty folder and run `makepkg -si`.
 
@@ -36,7 +36,7 @@ At the first start a window with six short steps opens:
    [downloading missing packages](scanner-lifecycle.md#-packages-that-no-helper-cache-holds), each with its risk. Ticking
    *Download and unpack missing AUR packages* first asks you to confirm and explains what is downloaded and run.
 5. **When to scan?** – at start, after package changes, at intervals, skipping on battery,
-   postponing in [gaming mode](settings.md#when-to-scan).
+   postponing in [gaming mode](settings.md#when-to-scan), and whether the app starts at login (off unless you tick it).
 6. **Ready** – a summary, then **Save and close** or **Save and open settings**.
 
 Your choices are taken over **only** with one of those two buttons. **Skip tour** (or closing the window) keeps the

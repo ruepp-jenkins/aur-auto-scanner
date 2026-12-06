@@ -37,7 +37,6 @@ package() {
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 data/aur-auto-scanner.hook "$pkgdir/usr/share/libalpm/hooks/aur-auto-scanner.hook"
   install -Dm644 data/aur-auto-scanner.conf "$pkgdir/usr/lib/tmpfiles.d/aur-auto-scanner.conf"
-  install -Dm644 data/aur-auto-scanner.desktop "$pkgdir/etc/xdg/autostart/aur-auto-scanner.desktop"
   install -Dm644 src/aur_auto_scanner/icons/aur-auto-scanner.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/aur-auto-scanner.svg"
   install -Dm644 data/aur-auto-scanner.desktop "$pkgdir/usr/share/applications/aur-auto-scanner.desktop"
 }
