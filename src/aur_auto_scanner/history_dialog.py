@@ -100,9 +100,9 @@ class HistoryDialog(QDialog):
         row.addWidget(close)
         root.addLayout(row)
         self.reload()
-        self.timer = QTimer(self)  # live view: new scans appear and a running scan's log keeps growing
-        self.timer.timeout.connect(self.reload)
-        self.timer.start(3000)
+        self.interval_clock = QTimer(self)  # live view: new scans appear and a running scan's log keeps growing
+        self.interval_clock.timeout.connect(self.reload)
+        self.interval_clock.start(3000)
 
     def reload(self) -> None:
         """Pick up new/changed scans without touching the current selection."""

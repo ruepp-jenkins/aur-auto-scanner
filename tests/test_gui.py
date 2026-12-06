@@ -225,7 +225,7 @@ class GuiTest(unittest.TestCase):
         QThreadPool.globalInstance().waitForDone(3000)
         for dlg in self._loose:
             if getattr(dlg, "timer", None) is not None:  # HistoryDialog polls
-                dlg.timer.stop()
+                dlg.interval_clock.stop()
             dlg.close()
             dlg.deleteLater()
         self._loose.clear()

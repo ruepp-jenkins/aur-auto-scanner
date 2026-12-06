@@ -194,8 +194,8 @@ class Tray(QObject):
         self.tray.activated.connect(self._tray_activated)
         self.tray.show()
 
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(lambda: self.scan(manual=False, trigger="interval"))
+        self.interval_clock = QTimer(self)
+        self.interval_clock.timeout.connect(lambda: self.scan(manual=False, trigger="interval"))
         self.debounce = QTimer(self)
         self.debounce.setSingleShot(True)
         self.debounce.timeout.connect(self._pkg_scan_due)
@@ -370,9 +370,9 @@ class Tray(QObject):
 
     def _apply_settings(self) -> None:
         ms = scheduler.interval_ms(self.settings)
-        self.timer.stop()
+        self.interval_clock.stop()
         if ms:
-            self.timer.start(ms)
+            self.interval_clock.start(ms)
         for p in (TRIGGER, TRIGGER.parent):
             if p.exists() and str(p) not in self.watcher.files() + self.watcher.directories():
                 self.watcher.addPath(str(p))
@@ -886,9 +886,9 @@ class Tray(QObject):
 
     def _quit_for_reset(self) -> None:
         self.reset_requested = True
-        for timer in (self.timer, self.debounce, self.restart_timer, self.upd_timer, self.bin_timer,
+        for clock in (self.interval_clock, self.debounce, self.restart_timer, self.upd_timer, self.bin_timer,
                       self.lists_timer, self.deferred_timer, self.install_watch, self.installed_timer):
-            timer.stop()
+            clock.stop()
         self._withdraw_update()
         self.watcher.blockSignals(True)
         self.tray.hide()

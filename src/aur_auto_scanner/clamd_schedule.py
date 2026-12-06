@@ -11,6 +11,7 @@ from pathlib import Path
 from .scanners.base import run, which
 
 UNIT = "cachy-sec-clamd"
+TIMER_UNIT = UNIT + ".timer"
 
 
 def unit_dir() -> Path:
@@ -33,14 +34,14 @@ def enable(paths: list[str], calendar: str = "weekly") -> tuple[bool, str]:
     d = unit_dir()
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{UNIT}.service").write_text(service)
-    (d / f"{UNIT}.timer").write_text(timer)
+    (d / TIMER_UNIT).write_text(timer)
     run(["systemctl", "--user", "daemon-reload"], 30)
-    code, out = run(["systemctl", "--user", "enable", "--now", f"{UNIT}.timer"], 30)
+    code, out = run(["systemctl", "--user", "enable", "--now", TIMER_UNIT], 30)
     return code == 0, out[-300:]
 
 
 def disable() -> tuple[bool, str]:
-    run(["systemctl", "--user", "disable", "--now", f"{UNIT}.timer"], 30)
+    run(["systemctl", "--user", "disable", "--now", TIMER_UNIT], 30)
     for ext in ("service", "timer"):
         (unit_dir() / f"{UNIT}.{ext}").unlink(missing_ok=True)
     code, out = run(["systemctl", "--user", "daemon-reload"], 30)
@@ -48,4 +49,4 @@ def disable() -> tuple[bool, str]:
 
 
 def is_enabled() -> bool:
-    return run(["systemctl", "--user", "is-enabled", f"{UNIT}.timer"], 15)[0] == 0
+    return run(["systemctl", "--user", "is-enabled", TIMER_UNIT], 15)[0] == 0

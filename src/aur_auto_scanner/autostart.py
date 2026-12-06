@@ -1,6 +1,7 @@
 """Register / unregister the app in the user's XDG autostart (no root needed).
 
-Enabling writes ~/.config/autostart/aur-auto-scanner.desktop. Disabling removes it, or, when the
+Enabling writes aur-auto-scanner.desktop into the autostart folder of the user's XDG config directory.
+Disabling removes it, or, when the
 package ships a system-wide entry (/etc/xdg/autostart), writes `Hidden=true` over it, which is the
 standard XDG way for a user to opt out.
 """

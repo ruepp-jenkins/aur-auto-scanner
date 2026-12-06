@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 from . import autostart, clamd_schedule, history, migrate, settings, signedlist
+from .clamd_schedule import TIMER_UNIT
 
 APP_DIR = "aur-auto-scanner"
 
@@ -36,7 +37,7 @@ def commands() -> str:
     lines = ["# Quit the app first (tray -> Quit), otherwise it writes its files again."]
     timer = [f for f in _old_timer_files() if f.exists()]
     if timer:
-        lines += [f"systemctl --user disable --now {clamd_schedule.UNIT}.timer",
+        lines += [f"systemctl --user disable --now {TIMER_UNIT}",
                   "rm -f -- " + " ".join(shlex.quote(str(f)) for f in timer),
                   "systemctl --user daemon-reload"]
     lines += [f"rm -f -- {shlex.quote(str(autostart.user_file()))}",

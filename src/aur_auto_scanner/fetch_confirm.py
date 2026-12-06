@@ -22,7 +22,7 @@ def text() -> str:
             "work folder. But it <b>has network access</b>, including your local network, and can read parts of the "
             "system. So code of a malicious package that the first check did not notice would run there. A sandbox "
             "lowers the risk, it does not remove it.</p>"
-            "<p>The downloads can be <b>large</b> and stay in <code>~/.cache/aur-auto-scanner/aur/</code>. "
+            "<p>The downloads can be <b>large</b> and stay in the <code>aur</code> folder of the app cache (<code>aur-auto-scanner/aur/</code> in your cache directory). "
             f"<a href='{details}'>Details</a></p>")
 
 
