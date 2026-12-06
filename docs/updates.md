@@ -68,8 +68,9 @@ After the signature is verified, the terminal unpacks the package next to the `P
 └── aur-auto-scanner/      what the package installs, unpacked
 ```
 
-You then get a report: how many findings per severity, and the critical and high ones grouped by rule with the first
-places. Then you answer:
+You then get a report with the output of aur-scan **exactly as aur-scan prints it**: every finding with its description,
+place, code line and recommendation, and the totals. Nothing is summarized, grouped or left out. Only our own lines
+come around it (which version was checked, that `aur-malware-check` was not used, notes, the folder). Then you answer:
 
 | Answer | What happens |
 |---|---|
@@ -80,7 +81,7 @@ places. Then you answer:
 Things to know:
 
 - **Expect findings.** A tool that creates a timer for ClamAV and a pacman hook that runs after every package change
-  uses the patterns a scanner looks for, so the report of this app is usually not empty. It is a second pair of eyes for you, not a verdict.
+  uses the patterns a scanner looks for, so the report of this app is usually not empty. It is a second pair of eyes for you, not a verdict; judge the findings against the source and the release notes.
 - **Only aur-scan.** `aur-malware-check` checks the system for known campaigns and cannot look into a folder; the report
   says that it was not used.
 - **Without aur-scan** (not installed or built yet) the report says so and you still decide; the unpacked folder can be

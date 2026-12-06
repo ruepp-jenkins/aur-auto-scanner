@@ -2027,14 +2027,15 @@ class UpdaterTest(unittest.TestCase):
             self.assertTrue((result.directory / "aur-auto-scanner" / "PKGBUILD").is_file())
             self.assertEqual(result.notes, [])
             seen = []
-            fake = '{"findings": [{"id": "PERSIST-002", "severity": "critical", "title": "Timer", "location": {"file": "%s", "line": 3}}]}' % (
-                result.directory / "aur-auto-scanner" / "usr" / "lib" / "x.py")
-            with mock.patch.object(update_check, "run", side_effect=lambda cmd, *a, **k: seen.append(cmd) or (1, fake)):
+            fake = ("Scan Results: x\n\n[CRITICAL] PERSIST-002 Timer\n    Location: %s:3\n    Code: a\n\n\n"
+                    "Found 1 issue(s):\n  1 CRITICAL\n") % (result.directory / "aur-auto-scanner" / "usr" / "lib" / "x.py")
+            with mock.patch.object(update_check, "run", side_effect=lambda cmd, *a, **k: seen.append(cmd) or (0, fake)):
                 update_check.scan(result, "/bin/aur-scan")
-            self.assertEqual(seen[0][-4:], ["scan", str(result.directory), "--format", "json"])
+            self.assertEqual(seen[0][-2:], ["scan", str(result.directory)])
             text = update_check.report(result, "1.1.0")
-            for part in ("1 finding(s): 1 critical", "PERSIST-002", "aur-auto-scanner/usr/lib/x.py:3", "aur-malware-check: not used"):
-                self.assertIn(part, text)
+            self.assertIn(fake.strip("\n"), text)  # the output of aur-scan is shown unchanged and complete
+            self.assertIn("aur-malware-check: not used", text)
+            self.assertNotIn("Note:", text)
             update_check.remove(result.directory)
             self.assertFalse(result.directory.exists())
 
@@ -2047,7 +2048,23 @@ class UpdaterTest(unittest.TestCase):
             self.assertIn("could not be unpacked", text)
             self.assertIn("no PKGBUILD attached", text)
             update_check.scan(result, None)
-            self.assertIn("aur-scan: no result", text.replace("aur-scan : ", "aur-scan: "))
+            text = update_check.report(result, "1.1.0")
+            self.assertIn("aur-scan : no result", text)
+            self.assertIn("nothing was scanned", text)
+
+    def test_a_failing_or_silent_aur_scan_is_a_note_next_to_what_it_printed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = update_check.Result(Path(tmp))
+            with mock.patch.object(update_check, "run", return_value=(2, "Error: boom\n")):
+                update_check.scan(result, "/bin/aur-scan")
+            text = update_check.report(result, "1.1.0")
+            self.assertIn("Error: boom", text)
+            self.assertIn("exit code 2", text)
+            silent = update_check.Result(Path(tmp))
+            with mock.patch.object(update_check, "run", return_value=(0, "\n")):
+                update_check.scan(silent, "/bin/aur-scan")
+            self.assertIn("printed nothing", update_check.report(silent, "1.1.0"))
+            self.assertIn("aur-scan : no result", update_check.report(silent, "1.1.0"))
 
     def test_the_terminal_installs_nothing_when_a_step_fails(self):
         rel, blobs = self._release("1.1.0")

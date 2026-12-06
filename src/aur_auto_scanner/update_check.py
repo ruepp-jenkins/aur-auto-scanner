@@ -1,5 +1,5 @@
 """Look at a new version before it is installed: unpack the signed package next to the PKGBUILD of the release, let
-aur-scan read both, show the result and ask. No Qt; used by update_cli in the terminal.
+aur-scan read both, show its output unchanged and ask. No Qt; used by update_cli in the terminal.
 
 Layout of the folder that is checked (and shown by "open"):
 
@@ -14,7 +14,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,9 +27,6 @@ MAX_FILES = 20_000
 MAX_BYTES = 400 * 1024 * 1024  # unpacked size; the package itself is limited to 50 MB
 UNPACK_TIMEOUT = 120
 SCAN_TIMEOUT = 600
-SEVERITIES = ("critical", "high", "medium", "low", "info")
-SHOWN = 15  # kinds of critical and high findings listed in the report; the folder holds the rest
-PLACES = 3  # places shown per kind
 NOT_USED = ("aur-malware-check: not used. It checks the system for known attack campaigns and cannot look into a "
             "package folder.")
 
@@ -42,7 +38,7 @@ class CheckError(Exception):
 @dataclass
 class Result:
     directory: Path
-    findings: list[dict] | None = None  # None: aur-scan did not run or its output could not be read
+    output: str | None = None  # what aur-scan printed, unchanged; None: aur-scan did not run
     notes: list[str] = field(default_factory=list)
 
 
@@ -108,54 +104,25 @@ def scan(result: Result, binary: str | None = None) -> None:
         result.notes.append("aur-scan is not installed or built yet (the app builds it for its package scans), so "
                             "nothing was scanned.")
         return
-    code, out = run([binary, "--no-color", "scan", str(result.directory), "--format", "json"], SCAN_TIMEOUT,
-                    low_priority=True)
-    result.findings = aur_scan.parse_json_findings(out)
-    if result.findings is None:
-        result.notes.append(f"aur-scan ran (exit {code}), but its output could not be read: "
-                            + ((out.strip().splitlines() or ["no output"])[-1][:200]))
-
-
-def _relative(path: str, directory: Path) -> str:
-    try:
-        return str(Path(path).relative_to(directory))
-    except ValueError:
-        return path or "-"
+    code, out = run([binary, "--no-color", "scan", str(result.directory)], SCAN_TIMEOUT, low_priority=True)
+    result.output = out.strip("\n")
+    if code != 0:
+        result.notes.append(f"aur-scan ended with exit code {code}; read its output above with care.")
+    if not result.output.strip():
+        result.output = None
+        result.notes.append(f"aur-scan ran (exit {code}) but printed nothing, so nothing is known about this version.")
 
 
 def report(result: Result, version: str) -> str:
-    lines = [f" Check of version {version} before it is installed", "",
-             " aur-scan : " + _summary(result.findings)]
-    if result.findings:
-        groups: dict[tuple[str, str, str], list[str]] = {}
-        for f in result.findings:  # one block per rule; critical and high only, the rest is in the folder
-            if f["severity"] in SEVERITIES[:2]:
-                place = _relative(f["path"], result.directory) + (f":{f['line']}" if f["line"] else "")
-                places = groups.setdefault((f["severity"], f["code"], f["title"]), [])
-                if place not in places:
-                    places.append(place)
-        ordered = sorted(groups.items(), key=lambda g: SEVERITIES.index(g[0][0]))
-        for (severity, code, title), places in ordered[:SHOWN]:
-            lines.append(f"   {severity.upper():8} {code}  {title[:60]}  ({len(places)}x)")
-            lines += [f"            {place}" for place in places[:PLACES]]
-            if len(places) > PLACES:
-                lines.append(f"            ... and {len(places) - PLACES} more places")
-        if len(ordered) > SHOWN:
-            lines.append(f"   ... and {len(ordered) - SHOWN} more kinds of findings (open the files to see everything)")
-        lines += ["", " A security tool uses many of the patterns a scanner looks for (it starts programs, creates",
-                  " timers, downloads). Judge the findings against the source and the release notes."]
-    lines += [f" {NOT_USED}", *(f" Note: {n}" for n in result.notes), "",
+    """Our lines around the output of aur-scan; its output is shown as it is, nothing is summarized or left out."""
+    lines = [f" Check of version {version} before it is installed", ""]
+    if result.output is None:
+        lines.append(" aur-scan : no result")
+    else:
+        lines += [" aur-scan output, unchanged:", "", result.output]
+    lines += ["", f" {NOT_USED}", *(f" Note: {n}" for n in result.notes), "",
               f" Files that were looked at: {result.directory}"]
     return "\n".join(lines)
-
-
-def _summary(findings: list[dict] | None) -> str:
-    if findings is None:
-        return "no result"
-    if not findings:
-        return "no findings"
-    counts = Counter(f["severity"] for f in findings)
-    return f"{len(findings)} finding(s): " + ", ".join(f"{counts[s]} {s}" for s in SEVERITIES if counts[s])
 
 
 def ask(open_files: Callable[[], str], read: Callable[[str], str] | None = None,
