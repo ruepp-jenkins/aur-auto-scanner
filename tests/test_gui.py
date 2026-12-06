@@ -224,13 +224,13 @@ class GuiTest(unittest.TestCase):
         """Tear Qt objects down in order; leaving them to interpreter shutdown can crash the process at exit."""
         QThreadPool.globalInstance().waitForDone(3000)
         for dlg in self._loose:
-            if getattr(dlg, "timer", None) is not None:  # HistoryDialog polls
+            if getattr(dlg, "interval_clock", None) is not None:  # HistoryDialog polls
                 dlg.interval_clock.stop()
             dlg.close()
             dlg.deleteLater()
         self._loose.clear()
         for tray in self._trays:
-            for name in ("timer", "debounce", "upd_timer", "restart_timer", "lists_timer"):
+            for name in ("interval_clock", "debounce", "upd_timer", "restart_timer", "lists_timer"):
                 getattr(tray, name).stop()
             for dlg in (tray.settings_dlg, tray.history_dlg, *tray._dialogs):
                 if dlg is not None:
@@ -422,7 +422,8 @@ class GuiTest(unittest.TestCase):
         self.assertIsNone(self._tray(tour=True).tour_dlg)  # not again after a restart
 
     def test_the_tour_offers_the_start_at_login_and_it_is_off_until_chosen(self):
-        d = self._track(tour_dialog.TourDialog(st.Settings()))
+        from aur_auto_scanner.tour_dialog import TourDialog
+        d = self._track(TourDialog(st.Settings()))
         self.assertFalse(d.autostart.isChecked())
         self.assertFalse(d.result_settings().autostart)
         d.autostart.setChecked(True)
