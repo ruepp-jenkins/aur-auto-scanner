@@ -42,6 +42,11 @@ _HELPER_DIRS = (("XDG_CACHE_HOME", ".cache", ("yay", "paru/clone", "aura/package
                 ("XDG_CONFIG_HOME", ".config", ("rua/pkg",)))
 
 
+def find_binary() -> str | None:
+    """The aur-scan program that is installed or was built by this app; None if there is none (nothing is built here)."""
+    return which("aur-scan") or (str(_built()) if _built().exists() else None)
+
+
 def is_ignored(pkg: str, code: str, ignore: set[str]) -> bool:
     return code in ignore or pkg in ignore or f"{pkg}:{code}" in ignore
 
@@ -321,7 +326,7 @@ class AurScan(Scanner):
         self._outdated = False  # the newest release could not be built; an older build is used
 
     def _binary(self) -> str | None:
-        return which("aur-scan") or (str(_built()) if _built().exists() else None)
+        return find_binary()
 
     def available(self) -> bool:
         return self._binary() is not None or (which("git") is not None and which("cargo") is not None)

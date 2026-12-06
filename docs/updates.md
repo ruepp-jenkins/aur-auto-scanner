@@ -10,7 +10,7 @@ This page explains how the app learns about new versions, how you install them a
 |---|---|
 | Where do updates come from? | **Only** the project's [GitHub Releases](https://github.com/ruepp-jenkins/aur-auto-scanner/releases) |
 | What gets installed? | The **pacman package** of the release, with `pacman -U`. There is no other copy of the program |
-| Does it install by itself? | **No.** It tells you; you start the installation and type your password |
+| Does it install by itself? | **No.** It tells you; you start the installation, read a [report of the new version](#-the-check-before-the-installation), answer *yes* and type your password |
 | Are packages checked? | ✅ Every package is **signed**; it is checked after the download and again by root right before installing |
 | When does it look? | 30 seconds after start, then daily (if automatic checks are on), or *Check for app updates* |
 | Can I turn it off? | ✅ *Settings → Check for app updates automatically* |
@@ -34,24 +34,60 @@ once and shows the whole update:
 ------------------------------------------------------------
  Installed version : 0.2.1
 
- [1/4] Looking up the newest release ... version 0.2.2
- [2/4] Downloading package and signature ... 0.1 MB
- [3/4] Checking the signature ... valid
- [4/4] Installing. Command:
+ [1/5] Looking up the newest release ... version 0.2.2
+ [2/5] Downloading package, signature and PKGBUILD ... 0.1 MB
+ [3/5] Checking the signature ... valid
+ [4/5] Unpacking and scanning the new version ... done
+ (report, then the question: Install this version?  [y] yes  [N] no  [o] open)
+ [5/5] Installing. Command:
    /usr/bin/sudo /usr/lib/aur-auto-scanner/install-update <package> <signature>
 ------------------------------------------------------------
  Next: your password for sudo. ...
 ```
 
-1. The package and its signature are saved in `~/.cache/aur-auto-scanner/update/`. If a step fails, the window
-   says why and nothing is installed.
-2. Type your password – or close the window to cancel.
-3. `install-update` checks the package again, prints its `pacman -U` call, and pacman asks for its usual confirmation.
+1. The package, its signature and the release's `PKGBUILD` are downloaded to `~/.cache/aur-auto-scanner/update/`. If a
+   step fails, the window says why and nothing is installed.
+2. The [check of the new version](#-the-check-before-the-installation) follows. Answer **y** to go on; **Enter** or **n**
+   stops (nothing is changed).
+3. Type your password – or close the window to cancel.
+4. `install-update` checks the package again, prints its `pacman -U` call, and pacman asks for its usual confirmation.
    New dependencies are installed with it.
-4. The app notices the new version and **restarts itself** as soon as no scan runs and none of its windows is open.
+5. The app notices the new version and **restarts itself** as soon as no scan runs and none of its windows is open.
    Meanwhile the tray entry **Restart to apply update** says why it waits; clicking it restarts at once.
 
 If pacman cannot download new dependencies, update the system first (`sudo pacman -Syu`) and try again.
+
+## 🔎 The check before the installation
+
+After the signature is verified, the terminal unpacks the package next to the `PKGBUILD` of the release and lets
+**aur-scan** read both. The package is only unpacked, never run; the folder is deleted when you have answered.
+
+```
+~/.cache/aur-auto-scanner/update/<version>-…/check/
+├── PKGBUILD               the file attached to the release
+└── aur-auto-scanner/      what the package installs, unpacked
+```
+
+You then get a report: how many findings per severity, and the critical and high ones grouped by rule with the first
+places. Then you answer:
+
+| Answer | What happens |
+|---|---|
+| **y** / yes | go on: the password prompt and the installation follow |
+| **n** / no, or just **Enter** (default) | nothing is installed, the folder is deleted |
+| **o** / open | the folder opens in your editor (the one from the settings, as for *Open files* in the findings window) and the **same question comes again**; opening neither stops nor starts anything, so you can look first and decide |
+
+Things to know:
+
+- **Expect findings.** A tool that starts programs, creates a timer for ClamAV and sets up autostart uses the patterns a
+  scanner looks for, so the report of this app is usually not empty. It is a second pair of eyes for you, not a verdict.
+- **Only aur-scan.** `aur-malware-check` checks the system for known campaigns and cannot look into a folder; the report
+  says that it was not used.
+- **Without aur-scan** (not installed or built yet) the report says so and you still decide; the unpacked folder can be
+  opened as well.
+- The `PKGBUILD` of the release is **not signed**; the package is. The report therefore also looks at the package, and
+  `install-update` still verifies the package as root.
+- The check is not a replacement for the signature: nothing about it changes what root accepts.
 
 The app also restarts when you install a new package yourself, with the version you want:
 

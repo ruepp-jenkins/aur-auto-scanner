@@ -61,7 +61,7 @@ All paths follow the XDG standard; the defaults are shown.
 |---|---|
 | the two community lists and their signatures, their version tags (ETag), small status markers | replaced only by a verified download |
 | `aur/repo/`, `aur/work/`, `aur/state/` | only with `aur_scan_fetch_missing`: AUR repositories, unpacked sources (can be large) and what was found in them |
-| `update/` | the downloaded package and signature of an update you started |
+| `update/` | the downloaded package and signature of an update you started; during the [check before the installation](updates.md#-the-check-before-the-installation) also the unpacked package and the release's `PKGBUILD` (deleted after your answer) |
 
 ### Other places
 
@@ -136,7 +136,7 @@ No shell is ever used (`shell=False`, argument lists); paths are passed as singl
 | file manager (desktop's default) | a path clicked in the *About* window | opens the folder, or the folder containing the file; never the file itself |
 | a terminal emulator (`xdg-terminal-exec`, `konsole`, …) | binary scan on request | shows live output |
 | `pkexec pacman -Rns --noconfirm -- <packages>` | *Remove packages…* after your confirmation | root, via polkit |
-| `python -I` (the app's `update_cli`) in a terminal (`systemd-run --user --scope`) | you click the update icon or menu entry | downloads and checks the package, shows every step, then runs the next line |
+| `python -I` (the app's `update_cli`) in a terminal (`systemd-run --user --scope`) | you click the update icon or menu entry | downloads and checks the package, shows every step, unpacks it (`bsdtar`, else `tar`), lets `aur-scan scan` read it, asks yes / no / open, then runs the next line |
 | `sudo /usr/lib/aur-auto-scanner/install-update <package> <signature>` in that terminal | after the signature check | asks for your password, checks the package again and runs `pacman -U` as root |
 | `systemd-run --user` | restart after an update, only if the app was not started by its launcher | start the new program on its own |
 | `systemctl --user …` | only the *Remove old systemd timer* button | clean up an old timer |

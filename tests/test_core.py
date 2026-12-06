@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from aur_auto_scanner import engine, scheduler, updater  # noqa: E402
 from aur_auto_scanner.scanners import aur_malware_check as amc  # noqa: E402
-from aur_auto_scanner import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, migrate, reset, signedlist, singleton, terminal, update_cli  # noqa: E402
+from aur_auto_scanner import autostart, blocklist, bootstrap, deferred, fetch_missing, gaming, migrate, reset, signedlist, singleton, terminal, update_check, update_cli  # noqa: E402
 from aur_auto_scanner.scanners.aur_scan import AurScan  # noqa: E402
 from aur_auto_scanner.scanners.base import CLEAN, CRITICAL, WARNING, Scanner, ScanResult  # noqa: E402
 from aur_auto_scanner.settings import Settings  # noqa: E402
@@ -1913,7 +1913,7 @@ class UpdaterTest(unittest.TestCase):
         self._download(rel, blobs, self.pub)
         self.assertFalse(first.parent.exists())
 
-    def _run_update_cli(self, rel, blobs, mode="package", returncode=0, key=None):
+    def _run_update_cli(self, rel, blobs, mode="package", returncode=0, key=None, answers=("y",)):
         out = io.StringIO()
         real_run = subprocess.run
         calls = []
@@ -1930,8 +1930,11 @@ class UpdaterTest(unittest.TestCase):
              mock.patch.object(updater, "_get", side_effect=lambda u, limit=0: blobs[u]), \
              mock.patch.object(updater, "SIGNER_PUBKEY", key or self.pub), \
              mock.patch.object(update_cli.subprocess, "run", side_effect=run), \
+             mock.patch.object(update_check.aur_scan, "find_binary", return_value=None), \
+             mock.patch("builtins.input", side_effect=list(answers)) as asked, \
              mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.tmp.name + "/cache"}), contextlib.redirect_stdout(out):
             code = update_cli.main([])
+        self.asked = asked.call_count
         return code, out.getvalue(), calls
 
     def test_the_terminal_shows_every_step_and_the_command_before_the_password(self):
@@ -1943,6 +1946,68 @@ class UpdaterTest(unittest.TestCase):
         for part in ("Installed version : 1.0.0", "version 1.1.0", "Downloading", "valid", "install-update", "password"):
             self.assertIn(part, seen, part)
         self.assertIn("Done: version 1.1.0 is installed", out)
+
+    def test_the_terminal_reports_and_asks_before_it_installs(self):
+        rel, blobs = self._release("1.1.0")
+        for answers in (("",), ("n",), ("no",), ("x", "N")):  # Enter is no; nothing else installs
+            code, out, calls = self._run_update_cli(rel, blobs, answers=answers)
+            self.assertEqual((code, calls), (0, []), answers)
+            self.assertIn("Not installed: you did not answer yes", out)
+            self.assertIn("aur-malware-check: not used", out)
+        self.assertIn("Please answer y, n or o.", out)
+        code, out, calls = self._run_update_cli(rel, blobs, answers=("YES",))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.asked, 1)
+        self.assertFalse(list(Path(self.tmp.name, "cache").rglob("check")))  # the unpacked folder is deleted
+
+    def test_open_asks_again_and_neither_installs_nor_stops(self):
+        shown = []
+        answers = iter(["o", "open", "n"])
+        self.assertFalse(update_check.ask(lambda: shown.append(1) or "opened", read=lambda _: next(answers), write=lambda _: None))
+        self.assertEqual(len(shown), 2)
+        answers = iter(["o", "y"])
+        self.assertTrue(update_check.ask(lambda: "opened", read=lambda _: next(answers), write=lambda _: None))
+        def closed(_):
+            raise EOFError
+        self.assertFalse(update_check.ask(lambda: "", read=closed, write=lambda _: None))  # no terminal input: no
+
+    def test_the_package_is_unpacked_next_to_the_pkgbuild_and_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "in" / "usr" / "lib").mkdir(parents=True)
+            (tmp / "in" / "usr" / "lib" / "x.py").write_text("print(1)\n")
+            (tmp / "in" / "PKGBUILD").write_text("package file named like the release one\n")
+            package = tmp / "pkg.tar"
+            subprocess.run(["tar", "-cf", str(package), "-C", str(tmp / "in"), "."], check=True)
+            folder = tmp / "dl"
+            folder.mkdir()
+            result = update_check.prepare(folder, package, b"pkgname=x\n")
+            self.assertEqual((result.directory / "PKGBUILD").read_bytes(), b"pkgname=x\n")  # not replaced by the package's
+            self.assertTrue((result.directory / "aur-auto-scanner" / "usr" / "lib" / "x.py").is_file())
+            self.assertTrue((result.directory / "aur-auto-scanner" / "PKGBUILD").is_file())
+            self.assertEqual(result.notes, [])
+            seen = []
+            fake = '{"findings": [{"id": "PERSIST-002", "severity": "critical", "title": "Timer", "location": {"file": "%s", "line": 3}}]}' % (
+                result.directory / "aur-auto-scanner" / "usr" / "lib" / "x.py")
+            with mock.patch.object(update_check, "run", side_effect=lambda cmd, *a, **k: seen.append(cmd) or (1, fake)):
+                update_check.scan(result, "/bin/aur-scan")
+            self.assertEqual(seen[0][-4:], ["scan", str(result.directory), "--format", "json"])
+            text = update_check.report(result, "1.1.0")
+            for part in ("1 finding(s): 1 critical", "PERSIST-002", "aur-auto-scanner/usr/lib/x.py:3", "aur-malware-check: not used"):
+                self.assertIn(part, text)
+            update_check.remove(result.directory)
+            self.assertFalse(result.directory.exists())
+
+    def test_a_package_that_cannot_be_unpacked_is_reported_not_hidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "bad").write_bytes(b"not an archive")
+            result = update_check.prepare(tmp, tmp / "bad", None)
+            text = update_check.report(result, "1.1.0")
+            self.assertIn("could not be unpacked", text)
+            self.assertIn("no PKGBUILD attached", text)
+            update_check.scan(result, None)
+            self.assertIn("aur-scan: no result", text.replace("aur-scan : ", "aur-scan: "))
 
     def test_the_terminal_installs_nothing_when_a_step_fails(self):
         rel, blobs = self._release("1.1.0")

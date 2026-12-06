@@ -31,6 +31,8 @@ SIGNER_PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBFjDF4EBdmz4aD/d6wwcqsdw7o
 PACKAGE_NAME = install_update.PKGNAME
 PACKAGE_ASSET = f"{PACKAGE_NAME}.pkg.tar.zst"
 SIGNATURE_ASSET = f"{PACKAGE_ASSET}.sshsig"  # not ".sig": pacman would take that for a PGP signature
+PKGBUILD_ASSET = "PKGBUILD"  # attached to the release for review; not signed, the installed file is the package
+MAX_PKGBUILD = 256 * 1024
 HELPER = f"{CODE_DIR}/install-update"
 SUDO, PACMAN = "/usr/bin/sudo", "/usr/bin/pacman"
 PAGE_SIZE, MAX_PAGES = 30, 20  # of the release list
@@ -194,6 +196,12 @@ def fetch(release: Release) -> tuple[bytes, bytes]:
     """(package, signature) of a release, not checked yet."""
     signature = _get(release.assets[SIGNATURE_ASSET], install_update.MAX_SIGNATURE)
     return _get(release.assets[PACKAGE_ASSET], install_update.MAX_PACKAGE), signature
+
+
+def fetch_pkgbuild(release: Release) -> bytes | None:
+    """The PKGBUILD attached to the release, or None if there is none. It is only shown to the scanners and the user."""
+    url = release.assets.get(PKGBUILD_ASSET)
+    return _get(url, MAX_PKGBUILD) if url else None
 
 
 def store(version: str, package: bytes, signature: bytes, pubkey: str | None = None) -> tuple[Path, Path]:
