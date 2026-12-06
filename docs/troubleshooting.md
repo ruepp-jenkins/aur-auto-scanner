@@ -70,8 +70,9 @@ Check that the folder is writable and the disk is not full.
 
 ### A package is "not found in cache" / little is scanned
 
-- `aur-scan` reads the cache of your AUR helper. With **paru** the build folder is kept; with **yay** it is deleted unless its
-  `keepSrc` option is on, and a package can then be scanned less deeply or not at all. See [AUR helpers](aur-helpers.md).
+- `aur-scan` reads the cache of your AUR helper. The `PKGBUILD` and install scripts there are always scanned. The unpacked
+  sources (`src/`) are scanned only if they exist: **yay** deletes them unless its `keepSrc` option is on, and **paru** may
+  have removed them after a build. Without them the downloaded archives are listed as *not reviewed*. See [AUR helpers](aur-helpers.md).
 - After switching helpers the new helper's cache is empty until it has fetched or built the package once.
 - A package that was installed from your own build or a repository outside the AUR is not in any helper cache.
 - The history entry names the packages `aur-scan` skipped.

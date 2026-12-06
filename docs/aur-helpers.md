@@ -2,20 +2,24 @@
 
 ← [Help overview](README.md)
 
-The package scanner `aur-scan` reads what **your AUR helper** (paru, yay, …) has left in its cache. What a scan can see
-therefore depends on the helper. For packages that are in no cache at all, the app can
+The package scanner `aur-scan` reads what **your AUR helper** (paru, yay, …) has left in its cache: the `PKGBUILD`, the
+install scripts and other files in the package folder and, **if present**, the extracted sources (`src/`). It cannot open
+compressed archives (`.tar.gz`, `.deb`, `.zip`); it only reports them as *not reviewed*. Without `src/` the contents of
+the downloaded archives are therefore not looked at, while the `PKGBUILD` and the install scripts still are. What a scan can
+see depends on the helper. For packages that are in no cache at all, the app can
 [fetch and unpack them itself](scanner-lifecycle.md#-packages-that-no-helper-cache-holds) (opt-in).
 
 ## What is supported
 
 | Helper | Status | Why |
 |---|---|---|
-| **paru** | ✅ supported, the default of CachyOS | keeps the build folder (`src/`) with the extracted sources after a build, so the scanner can look at them |
+| **paru** | ✅ supported, the default of CachyOS | keeps the cloned package repository (`PKGBUILD`, `.install`, `.SRCINFO`) and the downloaded sources in `~/.cache/paru/clone/<package>`. The build folders `src/` and `pkg/` can be missing: paru 2.2.1 on CachyOS removed them after a build (this project did not find the cause). The scanner then sees the package files but not the unpacked sources |
 | **yay** | ⚠️ experimental | deletes `src/` and `pkg/` after building unless its option `keepSrc` is on, so the scanner sees less. See [yay workaround](#-yay-workaround-experimental) |
 | pikaur, trizen, aura, pakku, rua, aurman, pacaur | ❓ not tested | the scanner knows their cache folders, but what they keep is not checked by this project |
 
 > 🔎 **What can go wrong:** a package built with a helper that removes its sources can end up with *little or nothing* to
 > scan. The result then says `OK` although less was looked at. The scan log lists which packages were *not found in cache*.
+> A missing `src/` is a smaller gap of the same kind: the package files are scanned, the unpacked upstream sources are not.
 
 Paru is the recommended choice. On CachyOS it is installed with `sudo pacman -S paru`; otherwise build it from the AUR
 (check its `PKGBUILD` first).

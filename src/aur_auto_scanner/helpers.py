@@ -1,7 +1,8 @@
 """Which AUR helpers are installed, and the (experimental) yay setting that keeps build folders.
 
-The package scanner (aur-scan) reads what the AUR helper leaves in its cache. paru keeps the extracted sources (`src/`),
-yay deletes them unless its `keepSrc` option is on, so a scan can see much less with yay. The app only *reads* this
+The package scanner (aur-scan) reads what the AUR helper leaves in its cache, including the extracted sources (`src/`)
+if they exist. yay deletes them unless its `keepSrc` option is on, and paru may remove them after a build, so a scan can
+see less. The app only *reads* this
 information; it changes yay's configuration only when the user clicks the button, by running `yay --keepsrc --save`.
 """
 from __future__ import annotations
