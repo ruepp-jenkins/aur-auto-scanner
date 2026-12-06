@@ -76,6 +76,9 @@ Check that the folder is writable and the disk is not full.
 - After switching helpers the new helper's cache is empty until it has fetched or built the package once.
 - A package that was installed from your own build or a repository outside the AUR is not in any helper cache.
 - The history entry names the packages `aur-scan` skipped.
+- With `--rescan` (*Fetch the PKGBUILDs from the AUR again*), packages that are not in the AUR at all (for example this app, or
+  software installed from a vendor's package file) answer "not found in AUR". The result stays clean and names them in its
+  notes as not checked. If you installed one of them from the AUR, it may since have been removed from it: look at the package.
 - The app can fetch such packages itself:
   [packages that no helper cache holds](scanner-lifecycle.md#-packages-that-no-helper-cache-holds).
 - With `--rescan`, ignore rules for a version and the false-positive list cannot apply: the version `aur-scan` fetched

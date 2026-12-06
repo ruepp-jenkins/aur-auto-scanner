@@ -305,6 +305,19 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(r.status, "clean")
         self.assertIn("x, y", r.notes[0])
 
+    def test_aur_scan_packages_that_are_not_in_the_aur_are_a_note_not_an_error(self):
+        gone = ("Fetching: a OK\nFetching: mine fetch error: Not found: Package 'mine' not found in AUR\n\n"
+                "  No security issues found in installed AUR packages.\n\n  Errors: 1 package(s) could not be fetched "
+                "or scanned and were NOT reviewed:\n    - mine: fetch error: Not found: Package 'mine' not found in AUR\n")
+        r = self._scan(gone)
+        self.assertEqual(r.status, "clean")
+        self.assertIn("mine", r.notes[0])
+        self.assertIn("not in the AUR", r.notes[0])
+        other = gone + "    - b: fetch error: network down\n"  # a real failure still is an error
+        self.assertEqual(self._scan(other).status, "error")
+        no_summary = gone.replace("No security issues found in installed AUR packages.", "?")  # unknown reason for the exit code
+        self.assertNotEqual(self._scan(no_summary).status, "clean")
+
     def test_aur_scan_rescan_output_and_unlisted_lower_findings(self):
         r = self._scan("Fetching: a ISSUES: 1 critical \n    DEEP-001 X - /c/a/PKGBUILD\n")
         self.assertEqual([f.package for f in r.findings], ["a"])

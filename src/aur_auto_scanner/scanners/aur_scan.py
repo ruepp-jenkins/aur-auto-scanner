@@ -156,6 +156,17 @@ def not_reviewed(out: str) -> list[str]:
     return _summary_list(out, "Errors:")
 
 
+_NOT_IN_AUR = re.compile(r"(?P<name>[^:\s]+): fetch error: Not found: Package '[^']*' not found in AUR")
+
+
+def split_not_in_aur(failed: list[str]) -> tuple[list[str], list[str]]:
+    """(real failures, names of packages the AUR does not know). `--rescan` asks the AUR for every foreign package, so
+    one installed from elsewhere (a vendor package, this app) answers "not found": nothing went wrong, but nothing
+    was checked either."""
+    gone = [m["name"] for f in failed if (m := _NOT_IN_AUR.fullmatch(f))]
+    return [f for f in failed if not _NOT_IN_AUR.fullmatch(f)], gone
+
+
 def skipped(out: str) -> list[str]:
     """Packages aur-scan did not check because no helper cache has their PKGBUILD."""
     return _summary_list(out, "Skipped:")
@@ -535,7 +546,7 @@ class AurScan(Scanner):
         findings = [Finding(CRITICAL, f"{p}: installed package matches a known-malicious name ({c})", self.label,
                             package=p, version=versions.get(p, ""), detail=f"aur-scan IOC alert: {c}")
                     for p, c in iocs] + findings
-        failed = not_reviewed(out)
+        failed, gone = split_not_in_aur(not_reviewed(out))
         if recognized(out):  # make the "why was it (not) hidden" question answerable from the history
             reported = sorted({m.group(1) for m in map(_HEADER.match, out.splitlines()) if m})
             out += ("\n\n--- context ---\n"
@@ -556,6 +567,10 @@ class AurScan(Scanner):
         notes: list[str] = list(coverage)
         if failed:
             notes.append(f"aur-scan could NOT check {len(failed)} package(s): {_short(failed, 5)}")
+        if gone:
+            notes.append(f"{len(gone)} installed package(s) are not in the AUR and were not checked: {_short(gone, 5)}. "
+                         "Fine for software installed from elsewhere; if you installed one from the AUR, it may have "
+                         "been removed from it (the AUR deletes malicious packages).")
         if listed and fail_on in _BELOW_HIGH:
             notes.append(f"aur-scan system does not list every finding below 'high'; check single packages with "
                          "'aur-scan check <package>'.")
@@ -572,6 +587,8 @@ class AurScan(Scanner):
                               log=out, notes=notes)
         if not findings and recognized(out) and listed:
             return ScanResult(self.name, CLEAN, log=out, notes=notes)  # everything it reported is on an ignore list
+        if not findings and gone and not listed and "No security issues found" in out:
+            return ScanResult(self.name, CLEAN, log=out, notes=notes)  # aur-scan only exits non-zero for the unknown names
         if not findings:
             findings = [Finding(WARNING, f"aur-scan reported findings at or above '{fail_on}' (see the log)", self.label)]
         status = CRITICAL if iocs else WARNING
