@@ -572,13 +572,20 @@ class AutostartDefaultTest(unittest.TestCase):
 
 
 class ReleaseStampTest(unittest.TestCase):
+    @staticmethod
+    def _pkgbuild_as_in_git(root: Path, target: Path) -> None:
+        """The release workflow stamps the checkout before it runs the tests: start from the tag form of git."""
+        text = re.sub(r'#commit=[0-9a-f]+"', '#tag=v$pkgver"', (root / "PKGBUILD").read_text())
+        (target / "PKGBUILD").write_text(text)
+
     def test_set_version_stamps_version_and_commit(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / "src" / "aur_auto_scanner").mkdir(parents=True)
             (Path(t) / "scripts").mkdir()
-            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml", "PKGBUILD"):
+            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml"):
                 shutil.copy(root / name, Path(t) / name)
+            self._pkgbuild_as_in_git(root, Path(t))
             sha = "0123456789abcdef0123456789abcdef01234567"
             subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True,
                            env=dict(os.environ, GITHUB_SHA=sha))
@@ -598,8 +605,9 @@ class ReleaseStampTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / "src" / "aur_auto_scanner").mkdir(parents=True)
             (Path(t) / "scripts").mkdir()
-            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml", "PKGBUILD"):
+            for name in ("scripts/set-version.sh", "src/aur_auto_scanner/__init__.py", "pyproject.toml"):
                 shutil.copy(root / name, Path(t) / name)
+            self._pkgbuild_as_in_git(root, Path(t))
             env = {k: v for k, v in os.environ.items() if k != "GITHUB_SHA"}
             subprocess.run(["sh", "scripts/set-version.sh", "v1.2.3"], cwd=t, check=True, capture_output=True, env=env)
             self.assertIn("#tag=v$pkgver", (Path(t) / "PKGBUILD").read_text())
