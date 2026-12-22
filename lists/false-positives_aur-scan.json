@@ -125,6 +125,15 @@
       "reported": "2026-11-26",
       "reason": "Matches in Microsoft's .NET sources, not in the PKGBUILD: README build instructions, PowerShell 'Write-Host' read as DNS 'host', an openssl certificate dump on download errors, ANSI colour codes, eval and base64 in build helpers. DEEP-001 only comes from combining many files.",
       "description": "AUR commit d7b110e. The only source is git dotnet/dotnet tag v9.0.123 (commit 9f04b57); its git archive matches the PKGBUILD b2sum. All reported lines are in README.md or src/xdt/eng/common: README.md 154/156; tools.sh 249 (decodes an optional private feed key) and 311; init-tools-native.sh 180 (global.json of xdt defines no native tools); tizen-fetch.sh 17/22/27; *.ps1 'Write-Host \"...$(...)\"'. EXEC-REMOTE is not listed here: the list format does not accept that code yet. DEEP-001 combines PKGBUILD and all loaded files into one text; the PKGBUILD itself decodes nothing and has no eval or shell -c. Limits: the tree has 181988 files, aur-scan reads at most 4096 (SCAN-001), so most of it was not analysed. Rules were checked against aur-scan 3.0.0 source, not by re-running it. Reviewed with Claude Sonnet."
+    },
+    {
+      "package": "remote-desktop-manager",
+      "versions": ["2027.1.1.3-1"],
+      "codes": ["CRYPTO-003", "URL-001", "SRC-009", "OBF-003", "OBF-006", "DEEP-002"],
+      "author": "MyUncleSam",
+      "reported": "2026-12-22",
+      "reason": "Matches inside the vendor's compiled .NET libraries: .NET member names containing 'Address' read as a wallet address (CRYPTO-003), AWS instance metadata addresses and a help text with 127.0.0.1 (URL-001, SRC-009), random bytes (OBF-003, OBF-006) and joined method names that look like base64 (DEEP-002). The PKGBUILD contains none of them.",
+      "description": "Same package as the 2026.3.3.2-1 entry, new version. Checked with aur-scan 3.0.0 on a folder built like the paru clone (PKGBUILD, .install and the unpacked vendor .deb in src/), after the sha256 of the .deb matched the PKGBUILD (B5757AB2...D71FD, cdn.devolutions.net). It reports 7 high findings: URL-001 and SRC-009 (AWSSDK.Core.dll: 169.254.169.254 and [fd00:ec2::254]), URL-001 (Avalonia.DesignerSupport.dll: help text 'e. g. http://127.0.0.1:8081'), OBF-006 (ActiproSoftware.Avalonia.Bars.Mvvm.dll, Avalonia.Controls.Markdown.Mermaid.dll: quote characters in binary data), OBF-003 (Avalonia.Base.dll: bytes in a data table) and DEEP-002 (a 280-character run of .NET names, attributed to the PKGBUILD). The 12 CRYPTO-003 matches in 9 DLLs (AWSSDK.*, Avalonia.*) are runs of .NET member names such as AddressRanges or BaseAddress, not wallet addresses. Limits: aur-scan reads only part of this large package; SCAN-001 is ignored by default and is not listed here; BROWSER-001 for .BUILDINFO could not be checked here because the local build creates that file. Reviewed with Claude Sonnet."
     }
   ]
 }
