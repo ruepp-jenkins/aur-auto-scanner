@@ -134,6 +134,15 @@
       "reported": "2026-12-22",
       "reason": "Matches inside the vendor's compiled .NET libraries: .NET member names containing 'Address' read as a wallet address (CRYPTO-003), AWS instance metadata addresses and a help text with 127.0.0.1 (URL-001, SRC-009), random bytes (OBF-003, OBF-006) and joined method names that look like base64 (DEEP-002). The PKGBUILD contains none of them.",
       "description": "Same package as the 2026.3.3.2-1 entry, new version. Checked with aur-scan 3.0.0 on a folder built like the paru clone (PKGBUILD, .install and the unpacked vendor .deb in src/), after the sha256 of the .deb matched the PKGBUILD (B5757AB2...D71FD, cdn.devolutions.net). It reports 7 high findings: URL-001 and SRC-009 (AWSSDK.Core.dll: 169.254.169.254 and [fd00:ec2::254]), URL-001 (Avalonia.DesignerSupport.dll: help text 'e. g. http://127.0.0.1:8081'), OBF-006 (ActiproSoftware.Avalonia.Bars.Mvvm.dll, Avalonia.Controls.Markdown.Mermaid.dll: quote characters in binary data), OBF-003 (Avalonia.Base.dll: bytes in a data table) and DEEP-002 (a 280-character run of .NET names, attributed to the PKGBUILD). The 12 CRYPTO-003 matches in 9 DLLs (AWSSDK.*, Avalonia.*) are runs of .NET member names such as AddressRanges or BaseAddress, not wallet addresses. Limits: aur-scan reads only part of this large package; SCAN-001 is ignored by default and is not listed here; BROWSER-001 for .BUILDINFO could not be checked here because the local build creates that file. Reviewed with Claude Sonnet."
+    },
+    {
+      "package": "nzb-monkey-go-bin",
+      "versions": ["0.3.3-1"],
+      "codes": ["PRIV-007", "TAMPER-002"],
+      "author": "MyUncleSam",
+      "reported": "2026-12-27",
+      "reason": "Both findings are in .woodpecker.yaml, the upstream project's CI file in the AUR repository (a build user and a sudoers line for makepkg inside a throwaway archlinux container). The PKGBUILD does not use that file, and the package only installs a binary and a .desktop file.",
+      "description": "Reported as 'source sidecar' findings in .woodpecker.yaml lines 27-28: 'useradd -m -G wheel builduser' (PRIV-007) and an echo of '%wheel ALL=(ALL) NOPASSWD: ALL' into /etc/sudoers (TAMPER-002). They run only in the maintainer's CI container. The PKGBUILD neither references .woodpecker.yaml nor update.sh, has no .install script, prepare() or build(), and package() installs the binary and the .desktop file. Sources come from the GitHub release of Tensai75/nzb-monkey-go with pinned SHA256 sums. Not checked: the downloaded binary itself (the checksum only shows it is the file the package was made for). Reviewed with Claude Sonnet."
     }
   ]
 }
